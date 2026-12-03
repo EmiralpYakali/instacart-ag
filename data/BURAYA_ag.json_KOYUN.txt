@@ -1,2 +1,0 @@
-Colab'daki dışa aktarma hücresinin ürettiği ag.json dosyasını bu klasöre koyun.
-Dosya adı tam olarak: ag.json
