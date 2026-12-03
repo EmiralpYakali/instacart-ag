@@ -99,10 +99,14 @@ class NetViewer {
     this.quality = 'auto';           // 'auto' | 'high' | 'low'
     this.resScale = 1;               // dinamik çözünürlük çarpanı (0.55–1)
     this.mobile = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 600;
-    this.lodEdges = this.mobile ? 25000 : 50000;   // hareket sırasında çizilecek en güçlü kenar sayısı
+    this.lodEdges = 20000;                          // 'Hızlı' modda çizilecek kenar sayısı
+    this.edgeBudget = this.mobile ? 40000 : 120000; // Otomatik modda hareket halinde kenar bütçesi (ölçüme göre ayarlanır)
+    this.edgeTargetMs = 6;                          // kenar çizimine ayrılan GPU süresi hedefi
+    this._tq = null; this._qs = []; this.gpuMs = 0;
     this._ema = 16.7; this._slow = 0; this._fast = 0; this._lastT = 0;
     this._lastInput = -1e9; this.dirty = true; this._key = '';
     this.nEdgeVis = 0; this.fps = 0;
+    this._tq = gl.getExtension('EXT_disjoint_timer_query_webgl2');   // GPU süresini ölçebiliyorsak kullan
     this.progEdge = this._prog(SH.edgeVS, SH.edgeFS);
     this.progNode = this._prog(SH.nodeVS, SH.nodeFS);
     this.progLine = this._prog(SH.lineVS, SH.lineFS);
@@ -308,6 +312,21 @@ class NetViewer {
     this.dirty = true;
   }
 
+  /* Önceki karelerin GPU ölçümlerini oku (beklemeden) ve kenar bütçesini güncelle */
+  _pollGpu() {
+    const gl = this.gl, tq = this._tq; if (!tq || !this._qs.length) return;
+    const disjoint = gl.getParameter(tq.GPU_DISJOINT_EXT);
+    while (this._qs.length) {
+      const it = this._qs[0];
+      if (!gl.getQueryParameter(it.q, gl.QUERY_RESULT_AVAILABLE)) break;
+      const ms = gl.getQueryParameter(it.q, gl.QUERY_RESULT) / 1e6; gl.deleteQuery(it.q); this._qs.shift();
+      if (disjoint || !(ms > 0)) continue;
+      this.gpuMs = ms;
+      const want = this.edgeTargetMs / (ms / it.ne);                  // hedef süreye sığan kenar sayısı
+      this.edgeBudget = Math.round(Math.min(this.m, Math.max(15000, this.edgeBudget * 0.6 + want * 0.4)));
+    }
+  }
+
   _loop(now) {
     requestAnimationFrame(this._loop);
     if (this.paused || !this.n) { this._lastT = 0; return; }
@@ -316,7 +335,13 @@ class NetViewer {
     if (dt < 250 && this._drewLast) {
       this._ema = this._ema * 0.9 + dt * 0.1; this.fps = 1000 / this._ema;
       if (this.quality === 'auto') {
-        if (this._ema > 24) { if (++this._slow > 20 && this.resScale > 0.56) { this.resScale = Math.max(0.55, this.resScale * 0.85); this._slow = 0; this._resize(); this.lodEdges = Math.max(20000, this.lodEdges * 0.75 | 0); } }
+        // GPU zamanlayıcısı yoksa (çoğu telefon) kare süresine göre kenar bütçesini ayarla
+        if (!this._tq && this._movingLast) {
+          if (this._ema > 21) this.edgeBudget = Math.max(15000, this.edgeBudget * 0.9 | 0);
+          else if (this._ema < 17.5) this.edgeBudget = Math.min(this.m, this.edgeBudget * 1.05 | 0);
+        }
+        // kenar bütçesi en alttayken hâlâ yavaşsa çözünürlüğü düşür
+        if (this._ema > 24 && this.edgeBudget <= 16000) { if (++this._slow > 20 && this.resScale > 0.56) { this.resScale = Math.max(0.55, this.resScale * 0.85); this._slow = 0; this._resize(); } }
         else this._slow = 0;
         if (this._ema < 18) { if (++this._fast > 120 && this.resScale < 1) { this.resScale = Math.min(1, this.resScale * 1.1); this._fast = 0; this._resize(); } }
         else this._fast = 0;
@@ -340,6 +365,7 @@ class NetViewer {
       this.mix = this._mixFrom + (this.mixTarget - this._mixFrom) * e; if (t >= 1) this.mix = this.mixTarget;
     }
     const gl = this.gl, w = this.cv.width, h = this.cv.height;
+    this._pollGpu();
     const moving = (now - this._lastInput < 220) || !!this._fly || this.mix !== this.mixTarget;
     // hiçbir şey değişmediyse yeniden çizme (pil/GPU tasarrufu)
     const key = [this.theta, this.phi, this.dist, this.target[0], this.target[1], this.target[2], this.mix, this.gain, this.boost, w, h, this.shiftX, this.shiftY, moving].join(',');
@@ -351,12 +377,18 @@ class NetViewer {
     // kenarlar (eklemeli)
     gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     gl.useProgram(this.progEdge); gl.bindVertexArray(this.vaoEdge);
-    gl.uniformMatrix4fv(this.progEdge.u.u_mvp, false, this.mvp); gl.uniform1f(this.progEdge.u.u_mix, this.mix); const eb = (moving && this.quality === 'auto' && this.nEdgeVis > this.lodEdges) ? Math.min(2, Math.sqrt(this.nEdgeVis / this.lodEdges)) : 1;
-    gl.uniform1f(this.progEdge.u.u_gain, this.gain * this.boost * (this.quality === 'low' ? Math.min(2, Math.sqrt(Math.max(1, this.nEdgeVis / this.lodEdges))) : eb));
+    // Kenar sayısı: durağan görüntüde hepsi; dönerken/yakınlaşırken ölçülen GPU süresine göre en güçlü N bağ
+    const movingB = moving || this.autoRotate; this._movingLast = movingB;
     let ne = this.nEdgeVis;
     if (this.quality === 'low') ne = Math.min(ne, this.lodEdges);
-    else if (moving && this.quality === 'auto') ne = Math.min(ne, this.lodEdges);   // hareket ederken yalnız en güçlü bağlar
+    else if (this.quality === 'auto' && movingB) ne = Math.min(ne, this.edgeBudget);
+    const eb = ne < this.nEdgeVis ? Math.min(2, Math.sqrt(this.nEdgeVis / ne)) : 1;   // az bağ çizilince parlaklığı biraz telafi et
+    gl.uniformMatrix4fv(this.progEdge.u.u_mvp, false, this.mvp); gl.uniform1f(this.progEdge.u.u_mix, this.mix);
+    gl.uniform1f(this.progEdge.u.u_gain, this.gain * this.boost * eb);
+    const timeIt = this._tq && this.quality === 'auto' && movingB && ne > 2000 && this._qs.length < 3;
+    let q = null; if (timeIt) { q = gl.createQuery(); gl.beginQuery(this._tq.TIME_ELAPSED_EXT, q); }
     if (ne) gl.drawElements(gl.LINES, ne * 2, gl.UNSIGNED_INT, 0);
+    if (q) { gl.endQuery(this._tq.TIME_ELAPSED_EXT); this._qs.push({ q, ne }); }
     // düğümler
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(this.progNode); gl.bindVertexArray(this.vaoNode);

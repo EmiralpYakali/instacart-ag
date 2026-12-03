@@ -668,7 +668,7 @@ async function boot() {
   $('#gain').oninput = e => V.gain = +e.target.value;
   $('#resetV').onclick = () => { select(-1); V.reset(); };
   try { const q = localStorage.getItem('kalite'); if (q) { V.quality = q; $('#quality').value = q; V._resize(); } } catch (e) { }
-  $('#quality').onchange = e => { V.quality = e.target.value; V.resScale = 1; V.lodEdges = V.mobile ? 25000 : 50000; V._resize(); try { localStorage.setItem('kalite', V.quality); } catch (er) { } };
+  $('#quality').onchange = e => { V.quality = e.target.value; V.resScale = 1; V.edgeBudget = V.mobile ? 40000 : 120000; V._resize(); try { localStorage.setItem('kalite', V.quality); } catch (er) { } };
   setInterval(() => { if (!V.paused) $('#fpsTxt').textContent = V._drewLast || V.autoRotate ? `${Math.round(V.fps)} fps` : ''; }, 600);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.sel >= 0) select(-1); });
   V.cv.addEventListener('pointerdown', () => { $('#rot').checked = false; });
