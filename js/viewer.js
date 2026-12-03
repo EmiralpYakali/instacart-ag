@@ -263,6 +263,12 @@ class NetViewer {
     this.autoRotate = false; this._fly = { t0: performance.now(), from, to: p, fd, td };
   }
   focusPoint(p, dist) { this.autoRotate = false; this._fly = { t0: performance.now(), from: this.target.slice(), to: p.slice(), fd: this.dist, td: dist || 80 }; }
+  /* yumuşak yakınlaştırma (dönüş açık kalır) */
+  zoomBy(f) {
+    const fd = this._fly ? this._fly.td : this.dist, td = Math.min(900, Math.max(8, fd * f));
+    this._fly = { t0: performance.now(), from: this.target.slice(), to: this.target.slice(), fd: this.dist, td };
+    this._lastInput = performance.now();
+  }
   reset() { this._fly = { t0: performance.now(), from: this.target.slice(), to: [0, 0, 0], fd: this.dist, td: 260 }; }
 
   _input() {
@@ -329,7 +335,7 @@ class NetViewer {
 
   _loop(now) {
     requestAnimationFrame(this._loop);
-    if (this.paused || !this.n) { this._lastT = 0; return; }
+    if (this.paused || this.hold || !this.n) { this._lastT = 0; return; }
     // kare süresi ölçümü → otomatik kalite
     const dt = this._lastT ? now - this._lastT : 16.7; this._lastT = now;
     if (dt < 250 && this._drewLast) {

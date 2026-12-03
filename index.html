@@ -5,24 +5,42 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Instacart Ürün Ağı · 3D Ağ Analizi</title>
 <meta name="description" content="3,2 milyon gerçek Instacart siparişinden kurulan ürün ağının etkileşimli 3D analizi: çapraz satış, ikame ürünler ve sepet aileleri.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<meta name="theme-color" content="#060a14">
 <link rel="stylesheet" href="css/style.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%235eead4'/%3E%3Ccircle cx='11' cy='12' r='3' fill='%23070b16'/%3E%3Ccircle cx='21' cy='13' r='3' fill='%23070b16'/%3E%3Ccircle cx='16' cy='22' r='3' fill='%23070b16'/%3E%3C/svg%3E">
 </head>
 <body>
 
 <header class="top">
-  <div class="brand"><div class="logo"></div><div><b>Instacart Ürün Ağı</b><span>Birlikte satın alma ağının 3D analizi</span></div></div>
-  <nav class="tabs">
-    <button data-tab="p3d">3D Ağ</button>
+  <div class="hl">
+    <div class="brand"><div class="logo"><i></i><i></i><i></i></div><div><b>Instacart Ürün Ağı</b><span>Birlikte satın alma ağının 3D analizi</span></div></div>
+  </div>
+  <nav class="tabs" aria-label="Bölümler">
+    <button data-tab="p3d"><svg viewBox="0 0 24 24"><circle cx="6" cy="7" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="12" cy="17" r="2.2"/><path d="M8 7.6l8-1.2M7.2 9l3.8 6.2M16.9 8l-3.8 7"/></svg>3D Ağ</button>
     <button data-tab="pProje">Proje</button>
     <button data-tab="pVeri">Veri ve Ağırlık</button>
     <button data-tab="pEgilim">Tüketici Eğilimleri</button>
-    <button data-tab="pEkip">Ekip ve Evreler</button>
+    <button data-tab="pEkip">Ekip</button>
     <button data-tab="pGirisim">Girişim</button>
     <button data-tab="pRef">Referanslar</button>
   </nav>
-  <div class="search"><input id="q" placeholder="Ürün ara… (ör. avocado)" autocomplete="off"></div>
+  <div class="hr">
+    <div class="search"><svg class="si" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="q" placeholder="Ürün ara… (ör. avocado)" autocomplete="off"></div>
+    <button class="iconbtn" id="qrBtn" title="QR kod ile telefonda aç" aria-label="QR kod"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.2"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.2"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.2"/><path d="M14 14h2.5v2.5H14zM18 18h2.5v2.5H18zM18 14h2.5M14 18v2.5"/></svg></button>
+  </div>
 </header>
+
+<!-- QR penceresi -->
+<div id="qrModal" class="modal" aria-hidden="true" role="dialog" aria-label="Sitenin QR kodu">
+  <div class="qrCard">
+    <button class="mclose" id="qrClose" aria-label="Kapat"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div class="qrHead"><div class="kicker">Telefonda aç</div><h2>Kamerayla okutun</h2></div>
+    <div class="qrBox"><img src="qr.svg" alt="https://emiralpyakali.github.io/instacart-ag/ adresine giden QR kod" width="100%" height="100%"></div>
+    <a class="qrUrl" href="https://emiralpyakali.github.io/instacart-ag/">emiralpyakali.github.io/instacart-ag</a>
+  </div>
+</div>
 
 <!-- =============================== 3D AĞ =============================== -->
 <div id="p3d">
@@ -33,14 +51,21 @@
   <div id="phasePanel" class="panel"></div>
   <div id="nodePanel" class="panel"></div>
   <div id="legend" class="panel"></div>
-  <div id="ctrlBar" class="panel">
-    <label class="toggle"><input type="checkbox" id="rot" checked> Otomatik dönüş</label>
-    <label class="toggle">Kenar parlaklığı <input type="range" id="gain" min="0.02" max="2" step="0.01" value="1" style="width:90px"></label>
-    <label class="toggle" title="Otomatik: kasma olursa çözünürlüğü düşürür ve hareket ederken yalnız en güçlü bağları çizer">Kalite
-      <select id="quality" class="sel"><option value="auto">Otomatik</option><option value="high">Yüksek</option><option value="low">Hızlı</option></select></label>
-    <span class="mini" id="fpsTxt" style="min-width:44px"></span>
-    <button class="btn" id="resetV">Görünümü sıfırla</button>
-    <span class="mini" title="Sürükle: döndür · Sağ tık / Shift: kaydır · Tekerlek: yakınlaştır · Tıkla: ürün detayı">ⓘ Sürükle · Tekerlek · Tıkla</span>
+  <div id="ctrlBar" class="panel toolbar">
+    <div class="tg">
+      <button class="tb on" id="rot" aria-pressed="true" title="Otomatik dönüş"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4.6h-4.6"/></svg></button>
+      <button class="tb" id="zoomOut" title="Uzaklaş (−)"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M8 11h6M16 16l4.5 4.5"/></svg></button>
+      <button class="tb" id="zoomIn" title="Yakınlaş (+)"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M8 11h6M11 8v6M16 16l4.5 4.5"/></svg></button>
+      <button class="tb" id="resetV" title="Görünümü sıfırla"><svg viewBox="0 0 24 24"><path d="M4 11.5L12 4l8 7.5"/><path d="M6.5 10v9.5h11V10"/></svg></button>
+    </div>
+    <span class="sep"></span>
+    <label class="tg bright" title="Kenar parlaklığı"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.6"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg><input type="range" id="gain" min="0.02" max="2" step="0.01" value="1" aria-label="Kenar parlaklığı"></label>
+    <span class="sep"></span>
+    <div class="qseg" id="quality" role="radiogroup" aria-label="Kalite" title="Otomatik: ekran kartını ölçer, kasma olmadan en fazla bağı çizer">
+      <button data-q="auto" class="on">Otomatik</button><button data-q="high">Yüksek</button><button data-q="low">Hızlı</button>
+    </div>
+    <span class="fps" id="fpsTxt"><i></i><b>–</b></span>
+    <span class="help" tabindex="0">?<span class="helpPop"><b>Fare</b> sürükle: döndür · sağ tık / Shift: kaydır · tekerlek: yakınlaş · tıkla: ürün detayı<br><b>Dokunmatik</b> tek parmak: döndür · iki parmak: yakınlaş · dokun: ürün detayı<br><b>Klavye</b> + / − yakınlaş · R dönüş · Esc seçimi kaldır</span></span>
   </div>
 </div>
 
@@ -65,11 +90,11 @@
   <h2>Araştırma soruları</h2>
   <table class="t">
     <tr><th>Soru</th><th>Sorumlu</th><th>Yöntem</th><th></th></tr>
-    <tr><td><b>S1.</b> Siparişlerden nasıl bir ağ çıkıyor ve bu ağın yapısı nasıl?</td><td>Kişi 1</td><td>Birlikte satılma sayımı, eşik, lift</td><td><button class="btn" data-go="1">Evre 1</button></td></tr>
-    <tr><td><b>S2.</b> Ürünler birbirine ne kadar yakın, ağ hangi ağırlıkta parçalanıyor?</td><td>Kişi 2</td><td>En kısa yol, çap, bileşenler</td><td><button class="btn" data-go="2">Evre 2</button></td></tr>
-    <tr><td><b>S3.</b> Hangi ürünler satışı sürüklüyor, hangileri departmanlar arasında köprü?</td><td>Kişi 3</td><td>PageRank, arasındalık merkeziliği</td><td><button class="btn" data-go="3">Evre 3</button></td></tr>
-    <tr><td><b>S4.</b> Hangi ürünler tamamlayıcı, hangileri ikame?</td><td>Kişi 4</td><td>lift, Jaccard ve kosinüs benzerliği</td><td><button class="btn" data-go="4">Evre 4</button></td></tr>
-    <tr><td><b>S5.</b> Müşteriler kataloğu mu takip ediyor, kendi sepet ailelerini mi oluşturuyor?</td><td>Kişi 5</td><td>Louvain, modülerlik, zaman profili</td><td><button class="btn" data-go="5">Evre 5</button></td></tr>
+    <tr><td><b>S1.</b> Siparişlerden nasıl bir ağ çıkıyor ve bu ağın yapısı nasıl?</td><td><span class="person"><span class="av">E</span>Emiralp</span></td><td>Birlikte satılma sayımı, eşik, lift</td><td><button class="btn" data-go="1">Ağda göster →</button></td></tr>
+    <tr><td><b>S2.</b> Ürünler birbirine ne kadar yakın, ağ hangi ağırlıkta parçalanıyor?</td><td><span class="person"><span class="av">A</span>Ayşe</span></td><td>En kısa yol, çap, bileşenler</td><td><button class="btn" data-go="2">Ağda göster →</button></td></tr>
+    <tr><td><b>S3.</b> Hangi ürünler satışı sürüklüyor, hangileri departmanlar arasında köprü?</td><td><span class="person"><span class="av">N</span>Nuray</span></td><td>PageRank, arasındalık merkeziliği</td><td><button class="btn" data-go="3">Ağda göster →</button></td></tr>
+    <tr><td><b>S4.</b> Hangi ürünler tamamlayıcı, hangileri ikame?</td><td><span class="person"><span class="av">M</span>Meltem</span></td><td>lift, Jaccard ve kosinüs benzerliği</td><td><button class="btn" data-go="4">Ağda göster →</button></td></tr>
+    <tr><td><b>S5.</b> Müşteriler kataloğu mu takip ediyor, kendi sepet ailelerini mi oluşturuyor?</td><td><span class="person"><span class="av">T</span>Talha</span></td><td>Louvain, modülerlik, zaman profili</td><td><button class="btn" data-go="5">Ağda göster →</button></td></tr>
   </table>
 
   <h2>Veri setini neden değiştirdik?</h2>
@@ -102,7 +127,7 @@
   <table class="t">
     <tr><th>Dosya</th><th>İçerik</th><th>Kullanımı</th></tr>
     <tr><td>order_products__prior.csv</td><td>Hangi siparişte hangi ürün var (~32,4 milyon satır), sepete eklenme sırası, yeniden sipariş bilgisi</td><td>Ağırlıkların hesaplandığı ana dosya</td></tr>
-    <tr><td>orders.csv</td><td>Sipariş: kullanıcı, haftanın günü, saat, önceki siparişten bu yana gün</td><td>Zaman eğilimleri (Evre 5)</td></tr>
+    <tr><td>orders.csv</td><td>Sipariş: kullanıcı, haftanın günü, saat, önceki siparişten bu yana gün</td><td>Zaman eğilimleri (Talha)</td></tr>
     <tr><td>products.csv</td><td>~50 bin ürün: ad, reyon, departman</td><td>Düğüm özellikleri</td></tr>
     <tr><td>aisles.csv / departments.csv</td><td>134 reyon / 21 departman adı</td><td>Kategori, çapraz satış</td></tr>
   </table>
@@ -132,7 +157,7 @@
   </table>
 
   <h2>Eşik seçimi</h2>
-  <p>En çok satan 10.000 ürünün çiftleri için eşik değerine göre kenar ve düğüm sayısı (Kişi 1, Colab çıktısı):</p>
+  <p>En çok satan 10.000 ürünün çiftleri için eşik değerine göre kenar ve düğüm sayısı (Emiralp, Colab çıktısı):</p>
   <table class="t">
     <tr><th>Eşik (w ≥)</th><th class="num">Kenar</th><th class="num">Kenar (lift &gt; 1)</th><th class="num">Düğüm</th><th>Değerlendirme</th></tr>
     <tr><td>10</td><td class="num">3.208.662</td><td class="num">2.861.173</td><td class="num">10.000</td><td>Çok yoğun</td></tr>
@@ -143,7 +168,7 @@
     <tr><td>1.000</td><td class="num">11.627</td><td class="num">11.318</td><td class="num">1.280</td><td>Yalnızca çekirdek kalır</td></tr>
   </table>
   <p><b>Gerekçe:</b> w ≥ 100 eşiği, ürünlerin %84'ünü korurken ortalama dereceyi yaklaşık 56'ya indirir. lift &gt; 1 koşulu, yalnızca iki ürün de çok popüler olduğu için oluşan tesadüfi bağları çıkarır.</p>
-  <h3>Ağ içinde eşik yükseldikçe dev bileşen (Kişi 2)</h3>
+  <h3>Ağ içinde eşik yükseldikçe dev bileşen (Ayşe)</h3>
   <table class="t" id="esikTab"></table>
 
   <h2>Ağırlık dağılımı</h2>
@@ -171,13 +196,13 @@
 
   <h2>Göstergeler ve karar kuralları</h2>
   <table class="t">
-    <tr><th>Eğilim</th><th>Sorduğu soru</th><th>Gösterge</th><th>Karar kuralı</th><th>Evre</th></tr>
-    <tr><td>Popülerlik</td><td>En çok ne satılıyor?</td><td>s(i): ürünün sipariş sayısı</td><td>En çok satan %10 → çekirdek ürün</td><td>1</td></tr>
-    <tr><td>Sadakat</td><td>Müşteri ürünü tekrar alıyor mu?</td><td>Yeniden sipariş oranı</td><td>&gt; 0,5 → alışkanlık ürünü</td><td>1</td></tr>
-    <tr><td>Sepet önceliği</td><td>Planlı mı, anlık mı alınıyor?</td><td>Ortalama sepete eklenme sırası</td><td>İlk %25 listedeki ürün, son %25 anlık alım</td><td>1</td></tr>
-    <tr><td>Tamamlayıcılık</td><td>Hangi ürünler birlikte alınıyor?</td><td>lift(i, j)</td><td>lift ≥ 2 ve w ≥ 100 → çapraz satış çifti</td><td>3, 4</td></tr>
-    <tr><td>İkame</td><td>Hangileri birbirinin yerine alınıyor?</td><td>Jaccard benzerliği, doğrudan bağ</td><td>Benzerlik yüksek, doğrudan güçlü bağ yok → ikame adayı</td><td>4</td></tr>
-    <tr><td>Zaman</td><td>Hangi sepet ne zaman alınıyor?</td><td>Topluluğun saat / gün dağılımı</td><td>Genel ortalamadan belirgin sapma → zamana bağlı sepet</td><td>5</td></tr>
+    <tr><th>Eğilim</th><th>Sorduğu soru</th><th>Gösterge</th><th>Karar kuralı</th><th>Sorumlu</th></tr>
+    <tr><td>Popülerlik</td><td>En çok ne satılıyor?</td><td>s(i): ürünün sipariş sayısı</td><td>En çok satan %10 → çekirdek ürün</td><td>Emiralp</td></tr>
+    <tr><td>Sadakat</td><td>Müşteri ürünü tekrar alıyor mu?</td><td>Yeniden sipariş oranı</td><td>&gt; 0,5 → alışkanlık ürünü</td><td>Emiralp</td></tr>
+    <tr><td>Sepet önceliği</td><td>Planlı mı, anlık mı alınıyor?</td><td>Ortalama sepete eklenme sırası</td><td>İlk %25 listedeki ürün, son %25 anlık alım</td><td>Emiralp</td></tr>
+    <tr><td>Tamamlayıcılık</td><td>Hangi ürünler birlikte alınıyor?</td><td>lift(i, j)</td><td>lift ≥ 2 ve w ≥ 100 → çapraz satış çifti</td><td>Nuray, Meltem</td></tr>
+    <tr><td>İkame</td><td>Hangileri birbirinin yerine alınıyor?</td><td>Jaccard benzerliği, doğrudan bağ</td><td>Benzerlik yüksek, doğrudan güçlü bağ yok → ikame adayı</td><td>Meltem</td></tr>
+    <tr><td>Zaman</td><td>Hangi sepet ne zaman alınıyor?</td><td>Topluluğun saat / gün dağılımı</td><td>Genel ortalamadan belirgin sapma → zamana bağlı sepet</td><td>Talha</td></tr>
   </table>
   <h3>Eşikleri nasıl seçiyoruz?</h3>
   <ol>
@@ -211,37 +236,37 @@
 
 <!-- =============================== EKİP =============================== -->
 <section class="page" id="pEkip"><div class="wrap">
-  <div class="hero"><div class="kicker">Ekip ve evreler</div><h1>Her görev ağı nasıl değiştiriyor?</h1>
-  <p class="lead">3D görünümdeki her evre, bir ekip üyesinin analizinin ağda yarattığı fiziksel değişikliği gösterir. Evreler sırayla birbirinin üzerine kurulur.</p></div>
+  <div class="hero"><div class="kicker">Ekip</div><h1>Her görev ağı nasıl değiştiriyor?</h1>
+  <p class="lead">3D görünümdeki 1–5 numaralı her adım, bir ekip üyesinin analizinin ağda yarattığı fiziksel değişikliği gösterir. Adımlar sırayla birbirinin üzerine kurulur.</p></div>
   <div class="grid g2" style="margin-top:20px">
-    <div class="card"><span class="tag">Evre 1 · Kişi 1</span><h3>Veri ve ağın kurulması</h3>
+    <div class="card"><span class="tag"><span class="av">E</span>Emiralp</span><h3>Veri ve ağın kurulması</h3>
       <p><b>Soru:</b> Siparişlerden nasıl bir ağ çıkıyor?</p>
       <p><b>Yöntem:</b> 3,2 milyon siparişte birlikte satılma sayımı (seyrek matris), eşik ve lift filtresi.</p>
       <p><b>Ağdaki değişiklik:</b> Ağ oluşur. Düğümler departman renginde, büyüklükleri satışa göre. Kenar parlaklığı = w.</p>
-      <button class="btn" data-go="1">Evre 1'i 3D'de aç</button></div>
-    <div class="card"><span class="tag">Evre 2 · Kişi 2</span><h3>Omurga ve yollar</h3>
+      <button class="btn" data-go="1">3D'de aç →</button></div>
+    <div class="card"><span class="tag"><span class="av">A</span>Ayşe</span><h3>Omurga ve yollar</h3>
       <p><b>Soru:</b> Ürünler ne kadar yakın, ağ hangi ağırlıkta parçalanıyor?</p>
       <p><b>Yöntem:</b> Bileşenler, çap, en kısa yol (BFS, Dijkstra, mesafe = 1/w), kritik eşik analizi.</p>
       <p><b>Ağdaki değişiklik:</b> Eşik kaydırıldıkça zayıf kenarlar silinir, kopan ürünler söner. Yol bulucu iki ürün arasındaki en güçlü yolu çizer.</p>
-      <button class="btn" data-go="2">Evre 2'yi 3D'de aç</button></div>
-    <div class="card"><span class="tag">Evre 3 · Kişi 3</span><h3>Merkezler ve köprüler</h3>
+      <button class="btn" data-go="2">3D'de aç →</button></div>
+    <div class="card"><span class="tag"><span class="av">N</span>Nuray</span><h3>Merkezler ve köprüler</h3>
       <p><b>Soru:</b> Hangi ürünler satışı sürüklüyor, hangileri köprü?</p>
       <p><b>Yöntem:</b> PageRank (weight), arasındalık merkeziliği (distance, k = 300 örnek), departman dışı bağ oranı.</p>
       <p><b>Ağdaki değişiklik:</b> Düğümler merkeziliğe göre büyür ya da küçülür. Departmanlar arası bağlar turuncu yanar.</p>
-      <button class="btn" data-go="3">Evre 3'ü 3D'de aç</button></div>
-    <div class="card"><span class="tag">Evre 4 · Kişi 4</span><h3>Tamamlayıcı ve ikame ürünler</h3>
+      <button class="btn" data-go="3">3D'de aç →</button></div>
+    <div class="card"><span class="tag"><span class="av">M</span>Meltem</span><h3>Tamamlayıcı ve ikame ürünler</h3>
       <p><b>Soru:</b> Hangi ürünler birlikte, hangileri birbirinin yerine alınıyor?</p>
       <p><b>Yöntem:</b> lift ile tamamlayıcılar, komşuluk Jaccard benzerliği ile ikame adayları, aynı reyon doğrulaması.</p>
       <p><b>Ağdaki değişiklik:</b> Ağ söner. Tamamlayıcılar yeşil, ikameler pembe kesikli çizgiyle belirir. İkame çizgileri ağda olmayan, benzerlikten türetilen yeni bağlardır.</p>
-      <button class="btn" data-go="4">Evre 4'ü 3D'de aç</button></div>
-    <div class="card"><span class="tag">Evre 5 · Kişi 5</span><h3>Sepet aileleri</h3>
+      <button class="btn" data-go="4">3D'de aç →</button></div>
+    <div class="card"><span class="tag"><span class="av">T</span>Talha</span><h3>Sepet aileleri</h3>
       <p><b>Soru:</b> Müşteriler kataloğu mu takip ediyor, kendi sepet ailelerini mi oluşturuyor?</p>
       <p><b>Yöntem:</b> Ağırlıklı Louvain (seed = 42), modülerlik, kümelenme katsayısı, saat ve gün profilleri.</p>
       <p><b>Ağdaki değişiklik:</b> Ürünler topluluklarına göre kümelere taşınır ve topluluk rengine boyanır. Bir topluluk seçilince saat profili görünür.</p>
-      <button class="btn" data-go="5">Evre 5'i 3D'de aç</button></div>
+      <button class="btn" data-go="5">3D'de aç →</button></div>
     <div class="card"><span class="tag">Ortak</span><h3>Rapor ilkesi</h3>
       <p>Her bölüm kendi sorusuyla açılır ve sayıya dayanan bir <b>Cevap</b> paragrafıyla biter: bulgu → anlamı → öneri.</p>
-      <p class="mini">Evre 3–5'teki değerler, ekip üyelerinin notebook'larındaki yöntem ve parametrelerle (aynı seed değerleri) site verisi dışa aktarılırken hesaplanmıştır.</p></div>
+      <p class="mini">Nuray, Meltem ve Talha'nın adımlarındaki değerler, kendi notebook'larındaki yöntem ve parametrelerle (aynı seed değerleri) site verisi dışa aktarılırken hesaplanmıştır.</p></div>
   </div>
 </div></section>
 
@@ -260,11 +285,11 @@
   <h2>Ürün: her analiz bir modül</h2>
   <table class="t">
     <tr><th>Modül</th><th>Müşteriye faydası</th><th>Projedeki karşılığı</th></tr>
-    <tr><td>Birlikte Al önerileri</td><td>Ürün sayfası ve sepette "bununla birlikte alınanlar"</td><td>Evre 3, 4 (lift)</td></tr>
-    <tr><td>Paket ve kampanya tasarımı</td><td>Yüksek lift'li çiftler için paket indirimi</td><td>Evre 3</td></tr>
-    <tr><td>Stok yokken ikame önerisi</td><td>Ürün bitince kaybolan satışı ikame ürüne yönlendirme</td><td>Evre 4</td></tr>
-    <tr><td>Kategori ve raf düzeni</td><td>Birbirine yakın departmanları yan yana koyma</td><td>Evre 2</td></tr>
-    <tr><td>Zamanlı kampanya</td><td>Her sepet ailesine doğru gün ve saatte bildirim</td><td>Evre 5</td></tr>
+    <tr><td>Birlikte Al önerileri</td><td>Ürün sayfası ve sepette "bununla birlikte alınanlar"</td><td>Nuray, Meltem (lift)</td></tr>
+    <tr><td>Paket ve kampanya tasarımı</td><td>Yüksek lift'li çiftler için paket indirimi</td><td>Nuray</td></tr>
+    <tr><td>Stok yokken ikame önerisi</td><td>Ürün bitince kaybolan satışı ikame ürüne yönlendirme</td><td>Meltem</td></tr>
+    <tr><td>Kategori ve raf düzeni</td><td>Birbirine yakın departmanları yan yana koyma</td><td>Ayşe</td></tr>
+    <tr><td>Zamanlı kampanya</td><td>Her sepet ailesine doğru gün ve saatte bildirim</td><td>Talha</td></tr>
   </table>
   <h2>İş modeli ve farklılaşma</h2>
   <div class="grid g3">

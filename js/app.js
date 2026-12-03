@@ -51,6 +51,17 @@ function initTabs() {
   });
   const h = location.hash.slice(1);
   showTab(h && $('#' + h) && h.startsWith('p') ? h : 'p3d');
+  initQR();
+}
+/* QR kodu: ortada büyük gösterilir, arka plan bulanıklaşır.
+   Açıkken 3D çizim durdurulur; böylece bulanıklık her karede yeniden hesaplanmaz (kasma olmaz). */
+function initQR() {
+  const m = $('#qrModal');
+  const open = () => { m.classList.add('show'); m.setAttribute('aria-hidden', 'false'); if (V) V.hold = true; $('#qrClose').focus(); };
+  const close = () => { m.classList.remove('show'); m.setAttribute('aria-hidden', 'true'); if (V) { V.hold = false; V.dirty = true; } };
+  $('#qrBtn').onclick = open; $('#qrClose').onclick = close;
+  m.addEventListener('click', e => { if (e.target === m) close(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && m.classList.contains('show')) { e.stopImmediatePropagation(); close(); } }, true);
 }
 
 /* ------------------------------------------------------------------ */
@@ -361,11 +372,11 @@ function attachSearch(input, onChoose) {
 /* Evreler                                                              */
 /* ------------------------------------------------------------------ */
 const PHASES = [
-  { k: 1, who: 'Kişi 1', t: 'Ağın kurulması', s: 'Veri ve ağ' },
-  { k: 2, who: 'Kişi 2', t: 'Omurga ve yollar', s: 'Eşik, çap' },
-  { k: 3, who: 'Kişi 3', t: 'Merkezler ve köprüler', s: 'Merkezilik' },
-  { k: 4, who: 'Kişi 4', t: 'Tamamlayıcı ve ikame', s: 'Benzerlik' },
-  { k: 5, who: 'Kişi 5', t: 'Sepet aileleri', s: 'Topluluk' }
+  { k: 1, who: 'Emiralp', t: 'Ağın kurulması', s: 'Veri ve ağ' },
+  { k: 2, who: 'Ayşe', t: 'Omurga ve yollar', s: 'Eşik, çap' },
+  { k: 3, who: 'Nuray', t: 'Merkezler ve köprüler', s: 'Merkezilik' },
+  { k: 4, who: 'Meltem', t: 'Tamamlayıcı ve ikame', s: 'Benzerlik' },
+  { k: 5, who: 'Talha', t: 'Sepet aileleri', s: 'Topluluk' }
 ];
 function stat(v, l) { return `<div class="stat"><b>${v}</b><span>${l}</span></div>`; }
 function rowList(arr, fmtv) { return `<div class="list">${arr.map(i => `<div class="row" data-n="${i}"><span class="n">${esc(D.nodes.name[i])}</span><span class="v">${fmtv(i)}</span></div>`).join('')}</div>`; }
@@ -376,7 +387,7 @@ function setPhase(k) {
   S.phase = k; S.path = null; S.pathAB = null; S.comm = -1;
   $$('.steps button').forEach(b => b.classList.toggle('active', +b.dataset.k === k));
   const ph = PHASES[k - 1], M = D.meta, box = $('#phaseBody');
-  let h = `<div class="kicker">Evre ${k} · ${ph.who}</div><h2>${ph.t}</h2>`;
+  let h = `<div class="who"><span class="av">${ph.who[0]}</span>${ph.who}</div><h2>${ph.t}</h2>`;
   if (k === 1) {
     h += `<p>${nf(M.siparis)} siparişteki her ürün çifti sayıldı. En az ${nf(M.esik)} siparişte birlikte satılan ve lift &gt; 1 olan çiftler ağa bağ olarak eklendi.</p>
       <p class="mini">Başlangıç: en çok satan <b>10.000</b> ürün. Bu eşiği geçen en az bir bağı olan <b>${nf(n)}</b> ürün ağda kaldı; kalan ${nf(10000 - n)} ürünün hiçbir ürünle bu kadar güçlü birlikte satışı yok, yalnız (bağsız) kalacakları için ağa alınmadı.</p>
@@ -657,21 +668,43 @@ async function boot() {
   V.setEdgeOrder(Uint32Array.from({ length: m }, (_, k) => k).sort((a, b) => G.w[b] - G.w[a]));
   V.afterFrame = placeLabels;
   ld.style.display = 'none';
-  $('#phasePanel').innerHTML = `<button class="sheetHandle" id="sheetHandle" aria-label="Paneli aç/kapat"><span></span></button><div class="steps">${PHASES.map(p => `<button data-k="${p.k}" title="${p.who}: ${p.t}">${p.k}<small>${p.s}</small></button>`).join('')}</div><div id="phaseBody"></div>`;
+  $('#phasePanel').innerHTML = `<button class="sheetHandle" id="sheetHandle" aria-label="Paneli aç/kapat"><span></span></button><div class="steps">${PHASES.map(p => `<button data-k="${p.k}" title="${p.who} · ${p.t}"><b>${p.k}</b><small>${p.who}</small></button>`).join('')}</div><div id="phaseBody"></div>`;
   $$('.steps button').forEach(b => b.onclick = () => setPhase(+b.dataset.k));
   $('#sheetHandle').onclick = () => $('#phasePanel').classList.toggle('min');
   // mobilde ürün seçilince alt paneli küçült, ağ görünsün
   if (V.mobile) V.cv.addEventListener('pointerup', () => { if (S.sel >= 0) $('#phasePanel').classList.add('min'); });
   attachSearch($('#q'), i => select(i, true));
-  $('#rot').onchange = e => V.autoRotate = e.target.checked;
+  // ---- araç çubuğu
+  const syncRot = () => { const b = $('#rot'); b.classList.toggle('on', V.autoRotate); b.setAttribute('aria-pressed', V.autoRotate); };
+  const toggleRot = () => { V.autoRotate = !V.autoRotate; V._lastInput = performance.now(); syncRot(); };
+  $('#rot').onclick = toggleRot;
+  $('#zoomIn').onclick = () => V.zoomBy(0.7);
+  $('#zoomOut').onclick = () => V.zoomBy(1 / 0.7);
   V.gain = G.gain0; $('#gain').value = G.gain0;
-  $('#gain').oninput = e => V.gain = +e.target.value;
+  const paintGain = () => { const g = $('#gain'); g.style.setProperty('--p', ((g.value - g.min) / (g.max - g.min) * 100).toFixed(1) + '%'); };
+  $('#gain').oninput = e => { V.gain = +e.target.value; paintGain(); }; paintGain();
   $('#resetV').onclick = () => { select(-1); V.reset(); };
-  try { const q = localStorage.getItem('kalite'); if (q) { V.quality = q; $('#quality').value = q; V._resize(); } } catch (e) { }
-  $('#quality').onchange = e => { V.quality = e.target.value; V.resScale = 1; V.edgeBudget = V.mobile ? 40000 : 120000; V._resize(); try { localStorage.setItem('kalite', V.quality); } catch (er) { } };
-  setInterval(() => { if (!V.paused) $('#fpsTxt').textContent = V._drewLast || V.autoRotate ? `${Math.round(V.fps)} fps` : ''; }, 600);
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.sel >= 0) select(-1); });
-  V.cv.addEventListener('pointerdown', () => { $('#rot').checked = false; });
+  const setQ = (q, save) => {
+    V.quality = q; V.resScale = 1; V.edgeBudget = V.mobile ? 40000 : 120000; V._resize();
+    $$('#quality button').forEach(b => { b.classList.toggle('on', b.dataset.q === q); b.setAttribute('aria-checked', b.dataset.q === q); });
+    if (save) try { localStorage.setItem('kalite', q); } catch (er) { }
+  };
+  $$('#quality button').forEach(b => b.onclick = () => setQ(b.dataset.q, true));
+  try { const q = localStorage.getItem('kalite'); if (q) setQ(q, false); } catch (e) { }
+  const fpsEl = $('#fpsTxt');
+  setInterval(() => {
+    syncRot();
+    if (V.paused || V.hold) return;
+    const live = V._drewLast || V.autoRotate, f = Math.round(V.fps);
+    fpsEl.querySelector('b').textContent = live ? `${f} fps` : 'boşta';
+    fpsEl.className = 'fps ' + (!live ? 'idle' : f >= 50 ? 'good' : f >= 30 ? 'mid' : 'bad');
+  }, 600);
+  document.addEventListener('keydown', e => {
+    if (e.target.closest('input, textarea') || $('#p3d').style.display === 'none' || V.hold) return;
+    if (e.key === '+' || e.key === '=') V.zoomBy(0.7);
+    else if (e.key === '-' || e.key === '_') V.zoomBy(1 / 0.7);
+    else if (e.key === 'r' || e.key === 'R') toggleRot();
+  });
   fillPages();
   setPhase(1);
   if ($('#p3d').style.display === 'none') V.paused = true;
