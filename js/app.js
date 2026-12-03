@@ -29,7 +29,7 @@ const trLower = s => String(s).toLocaleLowerCase('tr-TR');
 
 let D, V, n, m;
 const G = {};                       // hazırlanmış diziler
-const S = { inter: false, phase: 1, sel: -1, deptOff: new Set(), T: 100, metric: 'pr', p4: { tam: true, ikame: true, hacim: false }, p4n: 60, comm: -1, path: null, labels: [] };
+const S = { inter: false, phase: 1, sel: -1, deptOn: new Set(), T: 100, metric: 'pr', p4: { tam: true, ikame: true, hacim: false }, p4n: 60, comm: -1, path: null, labels: [] };
 
 /* ------------------------------------------------------------------ */
 /* Sekmeler                                                            */
@@ -184,7 +184,7 @@ function render() {
   }
   for (let i = 0; i < n; i++) {
     let c = G.deptRGB[G.dept[i]], s = nodeSizeBase(i), a = 1;
-    if (ph === 1 && S.deptOff.has(G.dept[i])) { c = [0.3, 0.34, 0.42]; a = 0.1; }
+    if (ph === 1 && S.deptOn.size && !S.deptOn.has(G.dept[i])) { c = [0.3, 0.34, 0.42]; a = 0.1; }   // seçili olmayan departman söner
     if (ph === 2 && !g2.mask[i]) { c = [0.32, 0.36, 0.45]; a = 0.14; s *= 0.7; }
     if (ph === 3) s = (0.4 + 6.5 * Math.pow(metric[i] / mMax, 0.8)) * G.sizeK;
     if (ph === 4 && !inv4[i]) { c = c.map(x => x * 0.55); a = 0.22; }
@@ -198,7 +198,7 @@ function render() {
     let r, g, bl, r2, g2c, b2;
     const ca = G.deptRGB[G.dept[a]], cb = G.deptRGB[G.dept[b]];
     r = ca[0] * I; g = ca[1] * I; bl = ca[2] * I; r2 = cb[0] * I; g2c = cb[1] * I; b2 = cb[2] * I;
-    if (ph === 1 && (S.deptOff.has(G.dept[a]) || S.deptOff.has(G.dept[b]))) { r = g = bl = r2 = g2c = b2 = 0; }
+    if (ph === 1 && S.deptOn.size && !(S.deptOn.has(G.dept[a]) && S.deptOn.has(G.dept[b]))) { r = g = bl = r2 = g2c = b2 = 0; }
     else if (ph === 2) {
       if (G.w[k] < S.T) { r = g = bl = r2 = g2c = b2 = 0; }
       else { const J = Math.min(1, I * 1.6); r = r2 = 0.35 * J; g = g2c = 0.62 * J; bl = b2 = 0.95 * J; }
@@ -394,7 +394,7 @@ function setPhase(k) {
       <div class="change"><b>Ağda ne görüyorsunuz?</b> Düğüm = ürün, rengi departmanı, büyüklüğü toplam satışı gösterir. Kenar parlaklığı iki ürünün birlikte satıldığı sipariş sayısıdır (w).</div>
       <div class="stats">${stat(nf(M.dugum), 'ürün (düğüm)')}${stat(nf(M.kenar), 'bağ (kenar)')}${stat(nf(M.ort_derece, 1), 'ortalama derece')}${stat(nf(M.yogunluk, 4), 'yoğunluk')}${stat(pc(M.dev_bilesen / M.dugum), 'dev bileşen')}${stat(nf(M.lift_ort, 2), 'ortalama lift')}</div>
       <h3>En çok satan ürünler</h3>${rowList(G.bySales.slice(0, 8), i => nf(G.sales[i]))}
-      <p class="mini">Alttaki departman lejantına tıklayarak departmanları gizleyip gösterebilirsiniz.</p>`;
+      <p class="mini">Alttaki departman listesinden bir ya da birkaç departman seçin: yalnız seçtikleriniz ve aralarındaki bağlar ağda parlak kalır, diğerleri söner.</p>`;
   } else if (k === 2) {
     const tmax = Math.max(...D.esik_tablosu.map(r => r.t));
     h += `<p>Eşik yükseldikçe zayıf bağlar silinir. Ağın hangi ağırlıkta parçalandığı, alışverişin çekirdeğini (omurgasını) gösterir.</p>
@@ -569,10 +569,15 @@ function buildLegend() {
   if (S.phase === 5) { L.innerHTML = '<span>Renk = topluluk · kümelere ayrılmış konumlar (Louvain)</span>'; return; }
   const counts = new Array(D.depts.length).fill(0); for (let i = 0; i < n; i++) counts[G.dept[i]]++;
   const order = D.depts.map((_, i) => i).sort((a, b) => counts[b] - counts[a]);
-  L.innerHTML = order.map(d => `<span class="it ${S.deptOff.has(d) ? 'off' : ''}" data-d="${d}"><span class="dot" style="background:${rgbCss(G.deptRGB[d])}"></span>${esc(deptName(d))}</span>`).join('');
+  // Tıklanan departmanlar SEÇİLİR: yalnız seçilenler parlak kalır, diğerleri söner. Hiçbiri seçili değilse hepsi görünür.
+  const any = S.deptOn.size > 0;
+  L.innerHTML = (any ? `<span class="it all" data-d="-1">✕ Tümünü göster</span>` : `<span class="lh">Departman seç:</span>`) +
+    order.map(d => `<span class="it ${any ? (S.deptOn.has(d) ? 'sel' : 'off') : ''}" data-d="${d}"><span class="dot" style="background:${rgbCss(G.deptRGB[d])}"></span>${esc(deptName(d))}</span>`).join('');
   $$('.it', L).forEach(it => it.onclick = () => {
     if (S.phase !== 1) setPhase(1);
-    const d = +it.dataset.d; S.deptOff.has(d) ? S.deptOff.delete(d) : S.deptOff.add(d); buildLegend(); render();
+    const d = +it.dataset.d;
+    if (d < 0) S.deptOn.clear(); else S.deptOn.has(d) ? S.deptOn.delete(d) : S.deptOn.add(d);
+    buildLegend(); render();
   });
 }
 
@@ -580,6 +585,7 @@ function buildLegend() {
 /* İçerik sekmelerini veriyle doldurma                                  */
 /* ------------------------------------------------------------------ */
 function fillPages() {
+  if (typeof initShop === 'function') try { initShop(); } catch (e) { console.error(e); }
   const M = D.meta;
   const vals = {
     siparis: nf(M.siparis), dugum: nf(M.dugum), kenar: nf(M.kenar), yogunluk: nf(M.yogunluk, 4), ort_derece: nf(M.ort_derece, 1),

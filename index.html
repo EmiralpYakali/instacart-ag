@@ -272,39 +272,36 @@
 
 <!-- =============================== GİRİŞİM =============================== -->
 <section class="page" id="pGirisim"><div class="wrap">
-  <div class="hero"><div class="kicker">Projeden girişime</div><h1>SepetAğı: sipariş verisinden çapraz satış zekâsı</h1>
-  <p class="lead">Küçük ve orta ölçekli online market ve e-ticaret işletmelerine, sipariş verilerinden ürün ağı kurup çapraz satış, paket ve kampanya önerileri üreten bir yazılım hizmeti (SaaS). Bu proje, ürünün ilk prototipidir.</p></div>
-  <h2>Problem ve pazar</h2>
+  <div class="hero"><div class="kicker">Projeden girişime</div><h1>SepetAğı: canlı demo</h1>
+  <p class="lead">Analizlerimizi bir online markete takılan öneri motoru olarak deneyin. Sepete birkaç ürün ekleyin; öneriler 3,2 milyon gerçek siparişten kurulan ağdan anında hesaplanır.</p></div>
+
+  <div id="shop">
+    <div class="shopTop">
+      <div class="store"><span class="slogo">🛒</span><div><b>SepetAğı Market</b><small>demo mağaza · fiyatlar temsilidir</small></div></div>
+      <ol id="shopSteps" class="ssteps"><li><i>1</i>Ürün seç</li><li><i>2</i>Sepet ve öneriler</li><li><i>3</i>Sonuç</li></ol>
+      <button class="cartbtn" id="shopCartBtn" title="Sepet"><svg viewBox="0 0 24 24"><path d="M3 4h2l2.2 10.5a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L21 8H6.2"/><circle cx="9.5" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/></svg><span id="shopCartN" class="cn">0</span></button>
+    </div>
+    <div id="shopBody"><div class="loading" style="position:static;padding:50px"><div class="spinner"></div><div>Ürün ağı yükleniyor…</div></div></div>
+    <div id="shopBar" class="shopBar"></div>
+  </div>
+
+  <h2>Pazar ve yol haritası</h2>
   <div class="grid g3">
     <div class="card kpi"><b>4,57 trilyon TL</b><span>Türkiye e-ticaret hacmi, 2025 (%52,2 artış)</span></div>
     <div class="card kpi"><b>634.611</b><span>e-ticaret yapan işletme, büyük kısmı KOBİ</span></div>
     <div class="card kpi"><b>388 milyar TL</b><span>hızlı ticaret (market teslimatı) hacmi, 2025</span></div>
   </div>
-  <p class="mini">Kaynak: T.C. Ticaret Bakanlığı, Türkiye'de E-Ticaretin Görünümü Raporu 2025.</p>
-  <p>Büyük platformların kendi öneri sistemleri var, ancak KOBİ'lerin çoğunun veri bilimi ekibi yok. Sipariş verileri duruyor ama kullanılmıyor.</p>
-  <h2>Ürün: her analiz bir modül</h2>
-  <table class="t">
-    <tr><th>Modül</th><th>Müşteriye faydası</th><th>Projedeki karşılığı</th></tr>
-    <tr><td>Birlikte Al önerileri</td><td>Ürün sayfası ve sepette "bununla birlikte alınanlar"</td><td>Nuray, Meltem (lift)</td></tr>
-    <tr><td>Paket ve kampanya tasarımı</td><td>Yüksek lift'li çiftler için paket indirimi</td><td>Nuray</td></tr>
-    <tr><td>Stok yokken ikame önerisi</td><td>Ürün bitince kaybolan satışı ikame ürüne yönlendirme</td><td>Meltem</td></tr>
-    <tr><td>Kategori ve raf düzeni</td><td>Birbirine yakın departmanları yan yana koyma</td><td>Ayşe</td></tr>
-    <tr><td>Zamanlı kampanya</td><td>Her sepet ailesine doğru gün ve saatte bildirim</td><td>Talha</td></tr>
-  </table>
-  <h2>İş modeli ve farklılaşma</h2>
-  <div class="grid g3">
-    <div class="card"><h3>Gelir</h3><p>Sipariş hacmine göre katmanlı aylık abonelik. Hazır e-ticaret altyapılarına eklenti olarak satış.</p></div>
-    <div class="card"><h3>Farklılaşma</h3><p>Klasik birliktelik kuralı araçları yalnız ürün çiftlerine bakar. Ağ yaklaşımı ikameleri, toplulukları ve köprü ürünleri de bulur.</p></div>
-    <div class="card"><h3>Gizlilik</h3><p>Ürün–ürün ağı için müşteri kimliği gerekmez: sipariş numarası ve ürün listesi yeterli. Bu, KVKK uyumunu kolaylaştırır.</p></div>
-  </div>
-  <h2>Yol haritası</h2>
-  <ol>
-    <li><b>Prototip (bu proje):</b> Instacart üzerinde analizler ve bu etkileşimli pano.</li>
-    <li><b>Pilot:</b> 1–2 yerel market ya da online mağazanın anonimleştirilmiş sipariş verisiyle deneme.</li>
-    <li><b>Ölçüm:</b> A/B testiyle ortalama sepet tutarındaki artışın ölçülmesi.</li>
-    <li><b>Ürünleştirme:</b> E-ticaret altyapılarıyla entegrasyon, TÜBİTAK BiGG gibi destek programlarına başvuru.</li>
-  </ol>
-  <div class="callout"><b>Riskler:</b> İşletmelerden veri alma güçlüğü, büyük platformların ücretsiz önerileri, sepet başına az ürün olan sektörlerde ağın seyrek kalması. Market ve kozmetik gibi sepetlerin büyük olduğu sektörlerle başlamak bu riski azaltır.</div>
+  <p class="mini">Kaynak: T.C. Ticaret Bakanlığı, Türkiye'de E-Ticaretin Görünümü Raporu 2025. Büyük platformların kendi öneri sistemleri var; KOBİ'lerin çoğunun veri bilimi ekibi yok.</p>
+  <details class="more"><summary>Yol haritası, gizlilik ve riskler</summary>
+    <ol>
+      <li><b>Prototip (bu proje):</b> Instacart üzerinde analizler, 3D pano ve bu demo.</li>
+      <li><b>Pilot:</b> 1–2 yerel market ya da online mağazanın anonimleştirilmiş sipariş verisiyle deneme.</li>
+      <li><b>Ölçüm:</b> A/B testiyle ortalama sepet tutarındaki artışın ölçülmesi.</li>
+      <li><b>Ürünleştirme:</b> E-ticaret altyapılarıyla entegrasyon, TÜBİTAK BiGG gibi destek programlarına başvuru.</li>
+    </ol>
+    <p><b>Gizlilik:</b> Ürün–ürün ağı için müşteri kimliği gerekmez; sipariş numarası ve ürün listesi yeterlidir (KVKK uyumu kolaylaşır).</p>
+    <p><b>Riskler:</b> İşletmelerden veri alma güçlüğü, büyük platformların ücretsiz önerileri, sepeti küçük sektörlerde ağın seyrek kalması. Market ve kozmetik gibi büyük sepetli sektörlerle başlamak bu riski azaltır.</p>
+  </details>
 </div></section>
 
 <!-- =============================== REFERANSLAR =============================== -->
@@ -335,6 +332,7 @@
 
 <script src="js/viewer.js"></script>
 <script src="js/app.js"></script>
+<script src="js/shop.js"></script>
 <script>
   document.addEventListener('click', e => { const a = e.target.closest('[data-tabjump]'); if (a) { e.preventDefault(); const b = document.querySelector(`nav.tabs button[data-tab="${a.getAttribute('href').slice(1)}"]`); if (b) b.click(); } });
 </script>
