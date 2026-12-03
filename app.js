@@ -625,6 +625,8 @@ async function boot() {
     fillPages(); return;
   }
   V.setGraph(G.P1, G.P5, G.es, G.et);
+  // kenarları ağırlığa göre (güçlüden zayıfa) sırala: hareket halinde/hızlı modda yalnız baştaki güçlü bağlar çizilir
+  V.setEdgeOrder(Uint32Array.from({ length: m }, (_, k) => k).sort((a, b) => G.w[b] - G.w[a]));
   V.afterFrame = placeLabels;
   ld.style.display = 'none';
   $('#phasePanel').innerHTML = `<div class="steps">${PHASES.map(p => `<button data-k="${p.k}" title="${p.who}: ${p.t}">${p.k}<small>${p.s}</small></button>`).join('')}</div><div id="phaseBody"></div>`;
@@ -634,6 +636,9 @@ async function boot() {
   V.gain = G.gain0; $('#gain').value = G.gain0;
   $('#gain').oninput = e => V.gain = +e.target.value;
   $('#resetV').onclick = () => { select(-1); V.reset(); };
+  try { const q = localStorage.getItem('kalite'); if (q) { V.quality = q; $('#quality').value = q; V._resize(); } } catch (e) { }
+  $('#quality').onchange = e => { V.quality = e.target.value; V.resScale = 1; V.lodEdges = 50000; V._resize(); try { localStorage.setItem('kalite', V.quality); } catch (er) { } };
+  setInterval(() => { if (!V.paused) $('#fpsTxt').textContent = V._drewLast || V.autoRotate ? `${Math.round(V.fps)} fps` : ''; }, 600);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.sel >= 0) select(-1); });
   V.cv.addEventListener('pointerdown', () => { $('#rot').checked = false; });
   fillPages();

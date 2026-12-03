@@ -40,14 +40,16 @@ const SH = {
   void main(){ o = vec4(v_col * u_gain, 1.0); }`,
   nodeVS: `#version 300 es
   in vec3 a_p1; in vec3 a_p5; in vec3 a_col; in float a_size; in float a_alpha;
-  uniform mat4 u_mvp; uniform mat4 u_view; uniform float u_mix; uniform float u_scale;
+  uniform mat4 u_mvp; uniform mat4 u_view; uniform float u_mix; uniform float u_scale; uniform float u_maxPt;
   out vec3 v_col; out float v_alpha;
   void main(){
     vec3 p = mix(a_p1, a_p5, u_mix);
     vec4 vp = u_view * vec4(p, 1.0);
+    float dz = -vp.z;
+    if (dz < 2.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }  // kameranın dibindeki dev sprite'ları çizme
     gl_Position = u_mvp * vec4(p, 1.0);
-    gl_PointSize = clamp(a_size * u_scale / max(-vp.z, 0.5), 1.6, 90.0);
-    v_col = a_col; v_alpha = a_alpha;
+    gl_PointSize = clamp(a_size * u_scale / dz, 1.6, u_maxPt);
+    v_col = a_col; v_alpha = a_alpha * smoothstep(2.5, 8.0, dz);
   }`,
   nodeFS: `#version 300 es
   precision mediump float; in vec3 v_col; in float v_alpha; out vec4 o;
@@ -86,13 +88,20 @@ const SH = {
 class NetViewer {
   constructor(canvas, onPick, onHover) {
     this.cv = canvas;
-    const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, premultipliedAlpha: false });
+    const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, premultipliedAlpha: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('webgl2');
     this.gl = gl; this.onPick = onPick; this.onHover = onHover;
     this.mix = 0; this.mixTarget = 0; this._mixTo = 0; this._mixFrom = 0; this._mixT0 = 0; this.gain = 1; this.boost = 1;
     this.theta = 0.6; this.phi = 1.15; this.dist = 260; this.target = [0, 0, 0];
     this.autoRotate = true; this.anim = null; this.lines = 0; this.labels = [];
     this.fov = 45 * Math.PI / 180;
+    // performans durumu
+    this.quality = 'auto';           // 'auto' | 'high' | 'low'
+    this.resScale = 1;               // dinamik çözünürlük çarpanı (0.55–1)
+    this.lodEdges = 50000;           // hareket sırasında çizilecek en güçlü kenar sayısı
+    this._ema = 16.7; this._slow = 0; this._fast = 0; this._lastT = 0;
+    this._lastInput = -1e9; this.dirty = true; this._key = '';
+    this.nEdgeVis = 0; this.fps = 0;
     this.progEdge = this._prog(SH.edgeVS, SH.edgeFS);
     this.progNode = this._prog(SH.nodeVS, SH.nodeFS);
     this.progLine = this._prog(SH.lineVS, SH.lineFS);
@@ -145,11 +154,14 @@ class NetViewer {
       ep5[o] = p5[a]; ep5[o + 1] = p5[a + 1]; ep5[o + 2] = p5[a + 2]; ep5[o + 3] = p5[b]; ep5[o + 4] = p5[b + 1]; ep5[o + 5] = p5[b + 2];
     }
     this.edgeCol = new Float32Array(this.m * 6);
+    this.edgeOrder = null; this.bEdgeIdx = gl.createBuffer();
     this.vaoEdge = gl.createVertexArray(); gl.bindVertexArray(this.vaoEdge);
     const pe = this.progEdge;
     att(pe, 'a_p1', this._buf(ep1), 3); att(pe, 'a_p5', this._buf(ep5), 3);
     this.bEdgeCol = this._buf(this.edgeCol, gl.DYNAMIC_DRAW); att(pe, 'a_col', this.bEdgeCol, 3);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.bEdgeIdx);   // VAO'ya bağlı indeks tamponu
     gl.bindVertexArray(null);
+    this._idxScratch = new Uint32Array(this.m * 2);
     // kalın çizgiler
     const corners = new Float32Array([0, -1, 1, -1, 1, 1, 0, -1, 1, 1, 0, 1]);
     this.vaoLine = gl.createVertexArray(); gl.bindVertexArray(this.vaoLine);
@@ -172,8 +184,25 @@ class NetViewer {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.bIdxDim); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(dim), gl.DYNAMIC_DRAW);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.bIdxBright); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(bright), gl.DYNAMIC_DRAW);
     this.nDim = dim.length; this.nBright = bright.length;
+    this.dirty = true;
   }
-  uploadEdges() { const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, this.bEdgeCol); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.edgeCol); }
+  /* kenar çizim sırası: en güçlüden zayıfa (hareket halinde yalnız baştaki kısım çizilir) */
+  setEdgeOrder(order) { this.edgeOrder = order; }
+  uploadEdges() {
+    const gl = this.gl, ec = this.edgeCol, idx = this._idxScratch, ord = this.edgeOrder;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.bEdgeCol); gl.bufferSubData(gl.ARRAY_BUFFER, 0, ec);
+    // yalnızca görünür (siyah olmayan) kenarları indeks tamponuna koy → gizli kenarlar hiç çizilmez
+    let c = 0;
+    for (let j = 0; j < this.m; j++) {
+      const k = ord ? ord[j] : j, o = 6 * k;
+      if (ec[o] + ec[o + 1] + ec[o + 2] + ec[o + 3] + ec[o + 4] + ec[o + 5] > 0.004) { idx[c++] = 2 * k; idx[c++] = 2 * k + 1; }
+    }
+    this.nEdgeVis = c >> 1;
+    gl.bindVertexArray(this.vaoEdge);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx.subarray(0, c), gl.DYNAMIC_DRAW);
+    gl.bindVertexArray(null);
+    this.dirty = true;
+  }
 
   /* lines: [{a, b, col:[r,g,b,a], w, dash}] — a,b düğüm indeksleri */
   setLines(list) {
@@ -185,7 +214,7 @@ class NetViewer {
         L.col[0], L.col[1], L.col[2], L.col[3], L.w || 2, L.dash ? 1 : 0], o);
     });
     gl.bindBuffer(gl.ARRAY_BUFFER, this.bLine); gl.bufferData(gl.ARRAY_BUFFER, buf, gl.DYNAMIC_DRAW);
-    this.lines = list.length;
+    this.lines = list.length; this.dirty = true;
   }
 
   pos(i, out) {
@@ -211,7 +240,7 @@ class NetViewer {
     r = r || this._rect || (this._rect = this.cv.getBoundingClientRect());
     return [(cx / cw * 0.5 + 0.5) * r.width, (1 - (cy / cw * 0.5 + 0.5)) * r.height, cw];
   }
-  pxSize(i, w) { return Math.min(90, Math.max(1.6, this.nodeSize[i] * this._scale / Math.max(w, 0.5))) / this.dpr; }
+  pxSize(i, w) { return Math.min(56 * this.dpr, Math.max(1.6, this.nodeSize[i] * this._scale / Math.max(w, 0.5))) / this.dpr; }
 
   pick(mx, my) {
     let best = -1, bd = 1e9; const p = [0, 0, 0], rect = this.cv.getBoundingClientRect();
@@ -251,31 +280,44 @@ class NetViewer {
         } else {
           this.theta += dx * 0.006; this.phi = Math.min(3.05, Math.max(0.09, this.phi - dy * 0.006));
         }
-        down = [e.clientX, e.clientY];
+        down = [e.clientX, e.clientY]; this._lastInput = performance.now();
       } else if (this.onHover) {
         if (!this._hv) { this._hv = true; requestAnimationFrame(() => { this._hv = false; this.onHover(this.pick(e.clientX - r.left, e.clientY - r.top), e.clientX - r.left, e.clientY - r.top); }); }
       }
     });
-    c.addEventListener('wheel', e => { e.preventDefault(); this.dist = Math.min(900, Math.max(8, this.dist * Math.exp(e.deltaY * 0.0012))); }, { passive: false });
+    c.addEventListener('wheel', e => { e.preventDefault(); this.dist = Math.min(900, Math.max(8, this.dist * Math.exp(e.deltaY * 0.0012))); this._lastInput = performance.now(); }, { passive: false });
     let pinch = null;
     c.addEventListener('touchstart', e => { if (e.touches.length === 2) pinch = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); }, { passive: true });
     c.addEventListener('touchmove', e => {
       if (e.touches.length === 2 && pinch) {
         const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-        this.dist = Math.min(900, Math.max(8, this.dist * pinch / d)); pinch = d;
+        this.dist = Math.min(900, Math.max(8, this.dist * pinch / d)); pinch = d; this._lastInput = performance.now();
       }
     }, { passive: true });
   }
 
   _resize() {
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const maxDpr = this.quality === 'low' ? 0.75 : Math.min(window.devicePixelRatio || 1, 1.5);
+    this.dpr = Math.max(0.5, maxDpr * (this.quality === 'auto' ? this.resScale : 1));
     const r = this.cv.getBoundingClientRect();
     this.cv.width = Math.max(1, Math.round(r.width * this.dpr)); this.cv.height = Math.max(1, Math.round(r.height * this.dpr));
+    this.dirty = true;
   }
 
   _loop(now) {
     requestAnimationFrame(this._loop);
-    if (this.paused || !this.n) return;
+    if (this.paused || !this.n) { this._lastT = 0; return; }
+    // kare süresi ölçümü → otomatik kalite
+    const dt = this._lastT ? now - this._lastT : 16.7; this._lastT = now;
+    if (dt < 250 && this._drewLast) {
+      this._ema = this._ema * 0.9 + dt * 0.1; this.fps = 1000 / this._ema;
+      if (this.quality === 'auto') {
+        if (this._ema > 24) { if (++this._slow > 20 && this.resScale > 0.56) { this.resScale = Math.max(0.55, this.resScale * 0.85); this._slow = 0; this._resize(); this.lodEdges = Math.max(20000, this.lodEdges * 0.75 | 0); } }
+        else this._slow = 0;
+        if (this._ema < 18) { if (++this._fast > 120 && this.resScale < 1) { this.resScale = Math.min(1, this.resScale * 1.1); this._fast = 0; this._resize(); } }
+        else this._fast = 0;
+      }
+    }
     this._rect = this.cv.getBoundingClientRect();
     if (this.cv.width !== Math.round(this._rect.width * this.dpr)) this._resize();
     const pnl = this.leftPanel && this.leftPanel.offsetParent ? this.leftPanel.getBoundingClientRect() : null;
@@ -292,20 +334,29 @@ class NetViewer {
       this.mix = this._mixFrom + (this.mixTarget - this._mixFrom) * e; if (t >= 1) this.mix = this.mixTarget;
     }
     const gl = this.gl, w = this.cv.width, h = this.cv.height;
+    const moving = (now - this._lastInput < 220) || !!this._fly || this.mix !== this.mixTarget;
+    // hiçbir şey değişmediyse yeniden çizme (pil/GPU tasarrufu)
+    const key = [this.theta, this.phi, this.dist, this.target[0], this.target[1], this.target[2], this.mix, this.gain, this.boost, w, h, this.shiftX, moving].join(',');
+    if (!this.dirty && key === this._key) { this._drewLast = false; return; }
+    this._key = key; this.dirty = false; this._drewLast = true;
     gl.viewport(0, 0, w, h); gl.clearColor(0.027, 0.043, 0.086, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     this._matrices();
     this._scale = h / (2 * Math.tan(this.fov / 2));
     // kenarlar (eklemeli)
     gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     gl.useProgram(this.progEdge); gl.bindVertexArray(this.vaoEdge);
-    gl.uniformMatrix4fv(this.progEdge.u.u_mvp, false, this.mvp); gl.uniform1f(this.progEdge.u.u_mix, this.mix); gl.uniform1f(this.progEdge.u.u_gain, this.gain * this.boost);
-    gl.drawArrays(gl.LINES, 0, this.m * 2);
+    gl.uniformMatrix4fv(this.progEdge.u.u_mvp, false, this.mvp); gl.uniform1f(this.progEdge.u.u_mix, this.mix); const eb = (moving && this.quality === 'auto' && this.nEdgeVis > this.lodEdges) ? Math.min(2, Math.sqrt(this.nEdgeVis / this.lodEdges)) : 1;
+    gl.uniform1f(this.progEdge.u.u_gain, this.gain * this.boost * (this.quality === 'low' ? Math.min(2, Math.sqrt(Math.max(1, this.nEdgeVis / this.lodEdges))) : eb));
+    let ne = this.nEdgeVis;
+    if (this.quality === 'low') ne = Math.min(ne, this.lodEdges);
+    else if (moving && this.quality === 'auto') ne = Math.min(ne, this.lodEdges);   // hareket ederken yalnız en güçlü bağlar
+    if (ne) gl.drawElements(gl.LINES, ne * 2, gl.UNSIGNED_INT, 0);
     // düğümler
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(this.progNode); gl.bindVertexArray(this.vaoNode);
     const pn = this.progNode;
     gl.uniformMatrix4fv(pn.u.u_mvp, false, this.mvp); gl.uniformMatrix4fv(pn.u.u_view, false, this.view);
-    gl.uniform1f(pn.u.u_mix, this.mix); gl.uniform1f(pn.u.u_scale, this._scale);
+    gl.uniform1f(pn.u.u_mix, this.mix); gl.uniform1f(pn.u.u_scale, this._scale); gl.uniform1f(pn.u.u_maxPt, 56 * this.dpr);
     if (this.nDim) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.bIdxDim); gl.drawElements(gl.POINTS, this.nDim, gl.UNSIGNED_INT, 0); }
     if (this.nBright) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.bIdxBright); gl.drawElements(gl.POINTS, this.nBright, gl.UNSIGNED_INT, 0); gl.disable(gl.DEPTH_TEST); }
     // kalın vurgu çizgileri
