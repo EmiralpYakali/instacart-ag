@@ -186,10 +186,19 @@ veri = {
               "pr": [float(f"{x:.4g}") for x in pr], "btw": [float(f"{x:.4g}") for x in bc],
               "ext": r(dis_oran, 3), "comm": kom.tolist(), "comp": comp.tolist(),
               "p1": r(P1.ravel(), 1), "p5": r(P5.ravel(), 1)},
-    "edges": {"s": ES.tolist(), "t": ET.tolist(), "w": EW.tolist(), "lift": r(EL, 2)},
+    "edges": None,
     "esik_tablosu": esik_tab, "tamamlayici": tamam, "hacim": hacim, "ikame": ikame, "kopru": koprular,
     "topluluklar": topluluklar, "saat_all": [int(x) for x in saat_all], "gun_all": [int(x) for x in gun_all],
     "dept_tablosu": dt}
+# Kenarlar: kayıpsız sıkıştırılmış biçim (site açılışta s, t ve lift'i birebir geri hesaplar)
+_es, _et = np.asarray(ES), np.asarray(ET)
+_sirali = bool(np.all((_es[1:] > _es[:-1]) | ((_es[1:] == _es[:-1]) & (_et[1:] > _et[:-1]))))
+if _sirali:
+    _td = _et - np.where(np.r_[False, _es[1:] == _es[:-1]], np.r_[0, _et[:-1]], _es)
+    veri["edges"] = {"sn": np.bincount(_es, minlength=len(dugum)).tolist(), "td": _td.tolist(), "w": EW.tolist()}
+    meta["format"] = 2
+else:
+    veri["edges"] = {"s": ES.tolist(), "t": ET.tolist(), "w": EW.tolist(), "lift": r(EL, 2)}
 yol = f"{CIKTI}/ag.json"
 json.dump(veri, open(yol, "w"), ensure_ascii=False, separators=(",", ":"))
 adim(f"Kaydedildi: {yol} ({os.path.getsize(yol)/1e6:.1f} MB)")

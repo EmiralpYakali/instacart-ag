@@ -56,6 +56,19 @@ function initTabs() {
 /* ------------------------------------------------------------------ */
 /* Veri hazırlığı                                                      */
 /* ------------------------------------------------------------------ */
+/* Sıkıştırılmış kenar biçimi (format 2) → s, t, w, lift.
+   s sıralı olduğu için yalnız her düğümün kenar sayısı (sn), t ise aynı s içinde farkla (td) saklanır;
+   lift = w·N / (s_i·s_j) formülüyle birebir yeniden hesaplanır (2 basamağa yuvarlanmış, orijinalle aynı). */
+function unpackEdges(D) {
+  const E = D.edges; if (!E.sn) return;
+  const m = E.w.length, s = new Array(m), t = new Array(m), lift = new Array(m), sales = D.nodes.sales, NS = D.meta.siparis;
+  let k = 0;
+  for (let i = 0; i < E.sn.length; i++) for (let j = 0; j < E.sn[i]; j++, k++) {
+    s[k] = i; t[k] = j === 0 ? i + E.td[k] : t[k - 1] + E.td[k];
+    lift[k] = Math.round(E.w[k] * NS / (sales[i] * sales[t[k]]) * 100) / 100;
+  }
+  D.edges = { s, t, w: E.w, lift };
+}
 function prepare() {
   const N = D.nodes, E = D.edges;
   n = N.id.length; m = E.s.length;
@@ -90,6 +103,7 @@ function prepare() {
   G.commC = Array.from({ length: K }, () => [0, 0, 0, 0]);
   for (let i = 0; i < n; i++) { const c = G.commC[G.comm[i]]; c[0] += G.P5[3 * i]; c[1] += G.P5[3 * i + 1]; c[2] += G.P5[3 * i + 2]; c[3]++; }
   G.commC.forEach(c => { c[0] /= c[3]; c[1] /= c[3]; c[2] /= c[3]; });
+  buildCommLabels();
 }
 function hsl2rgb(h, s, l) {
   const a = s * Math.min(l, 1 - l), f = k => { const x = (k + h / 30) % 12; return l - a * Math.max(-1, Math.min(x - 3, 9 - x, 1)); };
@@ -98,7 +112,33 @@ function hsl2rgb(h, s, l) {
 const rgbCss = c => `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`;
 const deptName = d => TR_DEPT[D.depts[d]] || D.depts[d];
 const aisleName = a => { const s = D.aisles[a] || ''; return s.charAt(0).toLocaleUpperCase('tr-TR') + s.slice(1); };
-const commName = k => `Topluluk ${k + 1} · ${aisleName(D.topluluklar[k].aisle)}`;
+const commName = k => `Topluluk ${k + 1} · ${G.commLabel ? G.commLabel[k] : aisleName(D.topluluklar[k].aisle)}`;
+// Topluluğu en çok "temsil eden" reyon: toplulukta, genel ağdaki payına göre en fazla fazlalığı olan reyon.
+// (Yoğurt reyonu çok büyük olduğu için "en sık reyon" birçok topluluğa aynı adı veriyordu.)
+function buildCommLabels() {
+  const K = D.topluluklar.length, A = D.aisles.length, N = D.nodes;
+  const glob = new Float64Array(A); N.aisle.forEach(a => glob[a]++);
+  const cnt = Array.from({ length: K }, () => new Float64Array(A));
+  for (let i = 0; i < n; i++) cnt[G.comm[i]][N.aisle[i]]++;
+  // organik oranı: büyük karışık topluluklar asıl olarak "organik sepet" / "konvansiyonel sepet" diye ayrışıyor
+  const isOrg = N.name.map(s => /organic/i.test(s));
+  const orgAll = isOrg.filter(Boolean).length / n, orgC = new Float64Array(K);
+  for (let i = 0; i < n; i++) if (isOrg[i]) orgC[G.comm[i]]++;
+  G.commOrg = Array.from(orgC, (c, k) => c / D.topluluklar[k].boyut); G.orgAll = orgAll;
+  G.commLabel = cnt.map((c, k) => {
+    const size = D.topluluklar[k].boyut, sc = [];
+    for (let a = 0; a < A; a++) if (c[a] >= Math.max(2, 0.04 * size) || (size < 8 && c[a] > 0))
+      sc.push([a, c[a] / size - glob[a] / n]);
+    sc.sort((x, y) => y[1] - x[1]);
+    const good = sc.filter(x => x[1] > 0.03);
+    const parts = [];
+    if (size >= 100 && G.commOrg[k] >= 1.4 * orgAll) parts.push('Organik ağırlıklı');
+    else if (size >= 300 && G.commOrg[k] <= 0.4 * orgAll) parts.push('Konvansiyonel (organik dışı)');
+    if (good.length) parts.push(good.slice(0, parts.length ? 1 : 2).map(x => aisleName(x[0])).join(' + '));
+    else if (!parts.length) parts.push('Karışık sepet');
+    return parts.join(' · ');
+  });
+}
 const nodeSizeBase = i => (0.9 + 3.4 * Math.sqrt(G.sales[i] / G.maxSales)) * G.sizeK;
 
 /* ------------------------------------------------------------------ */
@@ -182,7 +222,8 @@ function render() {
     if (S.p4.ikame) D.ikame.slice(0, 2).forEach(r => { S.labels.push({ i: r[0], t: D.nodes.name[r[0]] }); S.labels.push({ i: r[1], t: D.nodes.name[r[1]] }); });
   }
   if (ph === 5) {
-    const lim = S.comm >= 0 ? [S.comm] : D.topluluklar.map((_, k) => k).slice(0, 12);
+    // yalnızca anlamlı büyüklükteki toplulukları etiketle (küçükler merkezde üst üste biniyordu)
+    const lim = S.comm >= 0 ? [S.comm] : D.topluluklar.map((_, k) => k).filter(k => D.topluluklar[k].boyut >= 25).slice(0, 8);
     lim.forEach(k => S.labels.push({ c: k, t: commName(k), big: true }));
   }
   // ---- seçili düğüm
@@ -338,6 +379,7 @@ function setPhase(k) {
   let h = `<div class="kicker">Evre ${k} · ${ph.who}</div><h2>${ph.t}</h2>`;
   if (k === 1) {
     h += `<p>${nf(M.siparis)} siparişteki her ürün çifti sayıldı. En az ${nf(M.esik)} siparişte birlikte satılan ve lift &gt; 1 olan çiftler ağa bağ olarak eklendi.</p>
+      <p class="mini">Başlangıç: en çok satan <b>10.000</b> ürün. Bu eşiği geçen en az bir bağı olan <b>${nf(n)}</b> ürün ağda kaldı; kalan ${nf(10000 - n)} ürünün hiçbir ürünle bu kadar güçlü birlikte satışı yok, yalnız (bağsız) kalacakları için ağa alınmadı.</p>
       <div class="change"><b>Ağda ne görüyorsunuz?</b> Düğüm = ürün, rengi departmanı, büyüklüğü toplam satışı gösterir. Kenar parlaklığı iki ürünün birlikte satıldığı sipariş sayısıdır (w).</div>
       <div class="stats">${stat(nf(M.dugum), 'ürün (düğüm)')}${stat(nf(M.kenar), 'bağ (kenar)')}${stat(nf(M.ort_derece, 1), 'ortalama derece')}${stat(nf(M.yogunluk, 4), 'yoğunluk')}${stat(pc(M.dev_bilesen / M.dugum), 'dev bileşen')}${stat(nf(M.lift_ort, 2), 'ortalama lift')}</div>
       <h3>En çok satan ürünler</h3>${rowList(G.bySales.slice(0, 8), i => nf(G.sales[i]))}
@@ -501,6 +543,7 @@ function showComm(k) {
     <table class="kv"><tr><td>Ürün sayısı</td><td>${nf(c.boyut)}</td></tr>
     <tr><td>Baskın departman</td><td>${esc(deptName(c.dept))} (${pc(c.dept_pay, 0)})</td></tr>
     <tr><td>Satış payı</td><td>${pc(c.satis_pay)}</td></tr>
+    <tr><td>Organik ürün oranı</td><td>${pc(G.commOrg[k])} <span class="mini">(tüm ağ: ${pc(G.orgAll)})</span></td></tr>
     <tr><td>Ort. yeniden sipariş oranı</td><td>${pc(c.tekrar)}</td></tr>
     ${ct ? `<tr><td>En yoğun saat</td><td>${peak}:00</td></tr><tr><td>Ortalamadan en çok sapan saat</td><td>${lh}:00 (×${nf(lift, 2)})</td></tr>` : ''}</table>
     <p class="mini">En çok satanlar: ${c.top.map(i => esc(D.nodes.name[i])).join(' · ')}</p>
@@ -582,7 +625,21 @@ async function boot() {
   try {
     const r = await fetch('data/ag.json');
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    D = await r.json();
+    // indirme ilerlemesini göster
+    const total = +r.headers.get('content-length') || 0, rd = r.body && r.body.getReader ? r.body.getReader() : null;
+    if (rd) {
+      const parts = []; let got = 0; const msg = ld.querySelector('div:last-child');
+      for (;;) {
+        const { done, value } = await rd.read(); if (done) break;
+        parts.push(value); got += value.length;
+        if (msg) msg.textContent = `Gerçek ağ yükleniyor… ${(got / 1048576).toFixed(1)} MB` + (total && total >= got ? ` / ${(total / 1048576).toFixed(1)} MB` : '');
+      }
+      const buf = new Uint8Array(got); let o = 0; parts.forEach(p => { buf.set(p, o); o += p.length; });
+      if (msg) msg.textContent = 'Ağ hazırlanıyor…';
+      await new Promise(res => setTimeout(res, 20));
+      D = JSON.parse(new TextDecoder().decode(buf));
+    } else D = await r.json();
+    unpackEdges(D);
   } catch (e) {
     ld.innerHTML = `<b>Veri dosyası yüklenemedi</b><p class="mini" style="max-width:460px">data/ag.json bulunamadı ya da sayfa doğrudan dosyadan açıldı (${esc(e.message)}). Colab'daki dışa aktarma hücresinin ürettiği ag.json dosyasını sitenin data/ klasörüne koyun ve siteyi GitHub Pages üzerinden (ya da yerelde "python -m http.server" ile) açın.</p>`;
     return;
@@ -590,20 +647,29 @@ async function boot() {
   prepare();
   try {
     V = new NetViewer($('#gl'), i => select(i, false), onHover);
+    V.leftPanel = $('#phasePanel');
   } catch (e) {
     ld.innerHTML = '<b>Tarayıcınız WebGL2 desteklemiyor</b><p class="mini">Güncel bir Chrome, Edge ya da Firefox ile açın. Diğer sekmeler çalışmaya devam eder.</p>';
     fillPages(); return;
   }
   V.setGraph(G.P1, G.P5, G.es, G.et);
+  // kenarları ağırlığa göre (güçlüden zayıfa) sırala: hareket halinde/hızlı modda yalnız baştaki güçlü bağlar çizilir
+  V.setEdgeOrder(Uint32Array.from({ length: m }, (_, k) => k).sort((a, b) => G.w[b] - G.w[a]));
   V.afterFrame = placeLabels;
   ld.style.display = 'none';
-  $('#phasePanel').innerHTML = `<div class="steps">${PHASES.map(p => `<button data-k="${p.k}" title="${p.who}: ${p.t}">${p.k}<small>${p.s}</small></button>`).join('')}</div><div id="phaseBody"></div>`;
+  $('#phasePanel').innerHTML = `<button class="sheetHandle" id="sheetHandle" aria-label="Paneli aç/kapat"><span></span></button><div class="steps">${PHASES.map(p => `<button data-k="${p.k}" title="${p.who}: ${p.t}">${p.k}<small>${p.s}</small></button>`).join('')}</div><div id="phaseBody"></div>`;
   $$('.steps button').forEach(b => b.onclick = () => setPhase(+b.dataset.k));
+  $('#sheetHandle').onclick = () => $('#phasePanel').classList.toggle('min');
+  // mobilde ürün seçilince alt paneli küçült, ağ görünsün
+  if (V.mobile) V.cv.addEventListener('pointerup', () => { if (S.sel >= 0) $('#phasePanel').classList.add('min'); });
   attachSearch($('#q'), i => select(i, true));
   $('#rot').onchange = e => V.autoRotate = e.target.checked;
   V.gain = G.gain0; $('#gain').value = G.gain0;
   $('#gain').oninput = e => V.gain = +e.target.value;
   $('#resetV').onclick = () => { select(-1); V.reset(); };
+  try { const q = localStorage.getItem('kalite'); if (q) { V.quality = q; $('#quality').value = q; V._resize(); } } catch (e) { }
+  $('#quality').onchange = e => { V.quality = e.target.value; V.resScale = 1; V.lodEdges = V.mobile ? 25000 : 50000; V._resize(); try { localStorage.setItem('kalite', V.quality); } catch (er) { } };
+  setInterval(() => { if (!V.paused) $('#fpsTxt').textContent = V._drewLast || V.autoRotate ? `${Math.round(V.fps)} fps` : ''; }, 600);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.sel >= 0) select(-1); });
   V.cv.addEventListener('pointerdown', () => { $('#rot').checked = false; });
   fillPages();
