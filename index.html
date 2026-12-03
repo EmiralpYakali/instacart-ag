@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instacart Ürün Ağı · 3D Ağ Analizi</title>
+<meta name="description" content="3,2 milyon gerçek Instacart siparişinden kurulan ürün ağının etkileşimli 3D analizi: çapraz satış, ikame ürünler ve sepet aileleri.">
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%235eead4'/%3E%3Ccircle cx='11' cy='12' r='3' fill='%23070b16'/%3E%3Ccircle cx='21' cy='13' r='3' fill='%23070b16'/%3E%3Ccircle cx='16' cy='22' r='3' fill='%23070b16'/%3E%3C/svg%3E">
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><div class="logo"></div><div><b>Instacart Ürün Ağı</b><span>Birlikte satın alma ağının 3D analizi</span></div></div>
+  <nav class="tabs">
+    <button data-tab="p3d">3D Ağ</button>
+    <button data-tab="pProje">Proje</button>
+    <button data-tab="pVeri">Veri ve Ağırlık</button>
+    <button data-tab="pEgilim">Tüketici Eğilimleri</button>
+    <button data-tab="pEkip">Ekip ve Evreler</button>
+    <button data-tab="pGirisim">Girişim</button>
+    <button data-tab="pRef">Referanslar</button>
+  </nav>
+  <div class="search"><input id="q" placeholder="Ürün ara… (ör. avocado)" autocomplete="off"></div>
+</header>
+
+<!-- =============================== 3D AĞ =============================== -->
+<div id="p3d">
+  <canvas id="gl"></canvas>
+  <div id="labels"></div>
+  <div id="tip" class="tip"></div>
+  <div id="loading" class="loading"><div class="spinner"></div><div>Gerçek ağ yükleniyor…</div></div>
+  <div id="phasePanel" class="panel"></div>
+  <div id="nodePanel" class="panel"></div>
+  <div id="legend" class="panel"></div>
+  <div id="ctrlBar" class="panel">
+    <label class="toggle"><input type="checkbox" id="rot" checked> Otomatik dönüş</label>
+    <label class="toggle">Kenar parlaklığı <input type="range" id="gain" min="0.02" max="2" step="0.01" value="1" style="width:90px"></label>
+    <button class="btn" id="resetV">Görünümü sıfırla</button>
+    <span class="mini" title="Sürükle: döndür · Sağ tık / Shift: kaydır · Tekerlek: yakınlaştır · Tıkla: ürün detayı">ⓘ Sürükle · Tekerlek · Tıkla</span>
+  </div>
+</div>
+
+<!-- =============================== PROJE =============================== -->
+<section class="page" id="pProje"><div class="wrap">
+  <div class="hero">
+    <div class="kicker">Ağ Analizi Dersi · Grup Projesi</div>
+    <h1>Müşteriler neyi neyle birlikte alıyor?</h1>
+    <p class="lead">Gerçek market siparişlerinden kurulan bir ürün ağıyla çapraz satış fırsatlarını, birbirinin yerine geçen ürünleri ve müşterilerin kendiliğinden oluşturduğu "sepet ailelerini" ağ analizi yöntemleriyle ortaya çıkarıyoruz.</p>
+  </div>
+  <div class="grid g4" style="margin-top:22px">
+    <div class="card kpi"><b data-m="siparis">–</b><span>gerçek sipariş</span></div>
+    <div class="card kpi"><b data-m="dugum">–</b><span>ürün (düğüm)</span></div>
+    <div class="card kpi"><b data-m="kenar">–</b><span>birlikte satış bağı (kenar)</span></div>
+    <div class="card kpi"><b data-m="topluluk">–</b><span>sepet ailesi (topluluk)</span></div>
+  </div>
+
+  <h2>Projenin amacı</h2>
+  <p>E-ticaret siteleri "bunu alanlar bunu da aldı" önerileriyle satış yapar. Ancak bu öneriler genellikle tek tek ürün çiftlerine bakar. Biz, birlikte satın alma ilişkilerinin oluşturduğu <b>ağın bütününü</b> inceliyoruz: hangi ürünler satışı sürüklüyor, hangileri farklı reyonları birbirine bağlıyor, hangileri birbirinin yerine geçiyor ve müşteriler hangi doğal ürün gruplarını oluşturuyor.</p>
+  <p>Her analiz bir iş sorusuna cevap verir ve sonuçlar, küçük ve orta ölçekli market ve e-ticaret işletmeleri için bir öneri hizmetinin (bkz. <a href="#pGirisim" data-tabjump>Girişim</a>) prototipini oluşturur.</p>
+
+  <h2>Araştırma soruları</h2>
+  <table class="t">
+    <tr><th>Soru</th><th>Sorumlu</th><th>Yöntem</th><th></th></tr>
+    <tr><td><b>S1.</b> Siparişlerden nasıl bir ağ çıkıyor ve bu ağın yapısı nasıl?</td><td>Kişi 1</td><td>Birlikte satılma sayımı, eşik, lift</td><td><button class="btn" data-go="1">Evre 1</button></td></tr>
+    <tr><td><b>S2.</b> Ürünler birbirine ne kadar yakın, ağ hangi ağırlıkta parçalanıyor?</td><td>Kişi 2</td><td>En kısa yol, çap, bileşenler</td><td><button class="btn" data-go="2">Evre 2</button></td></tr>
+    <tr><td><b>S3.</b> Hangi ürünler satışı sürüklüyor, hangileri departmanlar arasında köprü?</td><td>Kişi 3</td><td>PageRank, arasındalık merkeziliği</td><td><button class="btn" data-go="3">Evre 3</button></td></tr>
+    <tr><td><b>S4.</b> Hangi ürünler tamamlayıcı, hangileri ikame?</td><td>Kişi 4</td><td>lift, Jaccard ve kosinüs benzerliği</td><td><button class="btn" data-go="4">Evre 4</button></td></tr>
+    <tr><td><b>S5.</b> Müşteriler kataloğu mu takip ediyor, kendi sepet ailelerini mi oluşturuyor?</td><td>Kişi 5</td><td>Louvain, modülerlik, zaman profili</td><td><button class="btn" data-go="5">Evre 5</button></td></tr>
+  </table>
+
+  <h2>Veri setini neden değiştirdik?</h2>
+  <p>Projeye Stanford SNAP'in Amazon (2003) birlikte satın alma ağıyla başladık ve Instacart (2017) sipariş verisine geçtik:</p>
+  <div class="grid g2">
+    <div class="card"><h3>Amazon verisinin sorunları</h3><ul>
+      <li><b>Satış miktarı yoktu:</b> Kenar yalnızca "birlikte alınıyor mu, evet/hayır" bilgisini taşıyordu.</li>
+      <li><b>Türetilmiş ağırlık yanıltıcıydı:</b> Yorum verisinden türetilen en güçlü bağların büyük kısmı (w &gt; 50 olan 24 kenarın 21'i) aynı eserin farklı baskılarıydı.</li>
+      <li><b>Kategori çeşitliliği yoktu:</b> Ürünlerin %72,5'i kitaptı.</li></ul></div>
+    <div class="card"><h3>Instacart'ın sağladıkları</h3><ul>
+      <li><b>Gerçek sipariş verisi:</b> 3,2 milyon siparişin içinde hangi ürünlerin olduğu tek tek biliniyor.</li>
+      <li><b>Ağırlık = satış çokluğu:</b> Kenar ağırlığı, iki ürünün birlikte satıldığı sipariş sayısı.</li>
+      <li><b>Zengin kategori:</b> 21 departman ve 134 reyon, çapraz satış analizine olanak veriyor.</li></ul></div>
+  </div>
+
+  <h2>Farkımız</h2>
+  <div class="callout ok">Instacart verisini kullanan önceki çalışmalar ya reyon düzeyinde ya da verinin bir kısmıyla, tek bir analiz yöntemine odaklandı. Biz tüm veriyi ürün düzeyinde ele alıp beş ağ analizini (yol, merkezilik, benzerlik, topluluk, zaman) birleştiriyor ve her bulguyu bir iş kararına çeviriyoruz. Ayrıntılı karşılaştırma: <a href="#pRef" data-tabjump>Referanslar</a>.</div>
+  <p class="mini">Bu bir ders projesidir ve yeni bir algoritma önermez. Katkısı, bilinen yöntemleri aynı gerçek veride bir arada uygulaması ve sonuçları yorumlamasıdır.</p>
+  <button class="btn primary go3d" data-go="1">3D ağı keşfet →</button>
+  <footer class="foot">Veri: The Instacart Online Grocery Shopping Dataset 2017 · Ağ verisi oluşturulma tarihi: <span data-m="olusturma">–</span></footer>
+</div></section>
+
+<!-- =============================== VERİ =============================== -->
+<section class="page" id="pVeri"><div class="wrap">
+  <div class="hero"><div class="kicker">Veri ve yöntem</div><h1>Ağ nasıl kuruldu, ağırlık neyi ifade ediyor?</h1>
+  <p class="lead">Kenar ağırlığı doğrudan satış çokluğunu gösterir: iki ürünün kaç farklı siparişte birlikte satıldığı.</p></div>
+
+  <h2>Veri seti</h2>
+  <p><b>The Instacart Online Grocery Shopping Dataset 2017</b>: ABD'li online market platformu Instacart'ın kimliği gizlenmiş 200 binden fazla kullanıcısına ait yaklaşık 3,4 milyon siparişi.</p>
+  <table class="t">
+    <tr><th>Dosya</th><th>İçerik</th><th>Kullanımı</th></tr>
+    <tr><td>order_products__prior.csv</td><td>Hangi siparişte hangi ürün var (~32,4 milyon satır), sepete eklenme sırası, yeniden sipariş bilgisi</td><td>Ağırlıkların hesaplandığı ana dosya</td></tr>
+    <tr><td>orders.csv</td><td>Sipariş: kullanıcı, haftanın günü, saat, önceki siparişten bu yana gün</td><td>Zaman eğilimleri (Evre 5)</td></tr>
+    <tr><td>products.csv</td><td>~50 bin ürün: ad, reyon, departman</td><td>Düğüm özellikleri</td></tr>
+    <tr><td>aisles.csv / departments.csv</td><td>134 reyon / 21 departman adı</td><td>Kategori, çapraz satış</td></tr>
+  </table>
+
+  <h2>Ağın tanımı</h2>
+  <div class="formula">
+    Düğüm = ürün · Kenar = iki ürün aynı siparişte birlikte alınmış · Ağ yönsüz ve ağırlıklı<br>
+    s(i) &nbsp;&nbsp;&nbsp;&nbsp;= ürün i'nin geçtiği sipariş sayısı (toplam satış, düğüm büyüklüğü)<br>
+    w(i, j) = i ve j'nin birlikte geçtiği sipariş sayısı (kenar ağırlığı)<br>
+    lift(i, j) = w(i, j) · N / ( s(i) · s(j) ) &nbsp;&nbsp; N = <span data-m="siparis">–</span> sipariş<br>
+    distance = 1 / w &nbsp;&nbsp; (yol, çap ve arasındalık hesaplarında)
+  </div>
+  <p><b>lift</b> 1'den büyükse iki ürün tesadüfen beklenenden daha sık birlikte alınıyor demektir. Ağırlık (w) "ne kadar çok", lift ise "ne kadar özel" sorusuna cevap verir.</p>
+  <div class="callout"><b>Yorum ve puan bilgisi var mı?</b> Hayır. Instacart veri setinde müşteri yorumu, puan, fiyat ya da adet bilgisi bulunmuyor. Müşteri tercihini bunun yerine davranıştan ölçüyoruz: yeniden sipariş oranı, sepete eklenme sırası ve sipariş zamanı. Bu yüzden "satış" her yerde <b>ürünün geçtiği sipariş sayısı</b> anlamındadır, ciro değil.</div>
+
+  <h2>Tablo 1 · Ağın temel özellikleri</h2>
+  <table class="t">
+    <tr><th>Özellik</th><th class="num">Değer</th><th>Anlamı</th></tr>
+    <tr><td>Sipariş sayısı (N)</td><td class="num" data-m="siparis">–</td><td>Ağın kurulduğu prior siparişler</td></tr>
+    <tr><td>Düğüm (ürün)</td><td class="num" data-m="dugum">–</td><td>En çok satan 10.000 üründen eşiği geçenler</td></tr>
+    <tr><td>Kenar</td><td class="num" data-m="kenar">–</td><td>En az <span data-m="esik">–</span> siparişte birlikte satılan ve lift &gt; 1 olan çiftler</td></tr>
+    <tr><td>Yoğunluk</td><td class="num" data-m="yogunluk">–</td><td>Olası bağların çok küçük bir kısmı var: seyrek ağ</td></tr>
+    <tr><td>Ortalama derece</td><td class="num" data-m="ort_derece">–</td><td>Bir ürünün ortalama güçlü bağ sayısı</td></tr>
+    <tr><td>Bağlı bileşen / dev bileşen</td><td class="num"><span data-m="bilesen">–</span> / <span data-m="dev_oran">–</span></td><td>Ağ neredeyse tek parça</td></tr>
+    <tr><td>Ağırlık: ortalama / medyan / en büyük</td><td class="num"><span data-m="w_ort">–</span> / <span data-m="w_medyan">–</span> / <span data-m="w_max">–</span></td><td>Ortalama medyandan büyük: çarpık dağılım</td></tr>
+    <tr><td>Ortalama lift</td><td class="num" data-m="lift_ort">–</td><td>Bağlı ürünler tesadüften kat kat sık birlikte alınıyor</td></tr>
+  </table>
+
+  <h2>Eşik seçimi</h2>
+  <p>En çok satan 10.000 ürünün çiftleri için eşik değerine göre kenar ve düğüm sayısı (Kişi 1, Colab çıktısı):</p>
+  <table class="t">
+    <tr><th>Eşik (w ≥)</th><th class="num">Kenar</th><th class="num">Kenar (lift &gt; 1)</th><th class="num">Düğüm</th><th>Değerlendirme</th></tr>
+    <tr><td>10</td><td class="num">3.208.662</td><td class="num">2.861.173</td><td class="num">10.000</td><td>Çok yoğun</td></tr>
+    <tr><td>50</td><td class="num">567.012</td><td class="num">522.998</td><td class="num">9.947</td><td>Ortalama derece ~105, yapı kaybolur</td></tr>
+    <tr><td><b>100</b></td><td class="num"><b>249.960</b></td><td class="num"><b>234.182</b></td><td class="num"><b>8.446</b></td><td><b>Seçilen: ürünlerin %84'ü korunur, ortalama derece ~56</b></td></tr>
+    <tr><td>200</td><td class="num">105.148</td><td class="num">100.078</td><td class="num">5.394</td><td>Ürünlerin yaklaşık yarısı kaybolur</td></tr>
+    <tr><td>500</td><td class="num">31.300</td><td class="num">30.210</td><td class="num">2.531</td><td>Yalnızca çekirdek kalır</td></tr>
+    <tr><td>1.000</td><td class="num">11.627</td><td class="num">11.318</td><td class="num">1.280</td><td>Yalnızca çekirdek kalır</td></tr>
+  </table>
+  <p><b>Gerekçe:</b> w ≥ 100 eşiği, ürünlerin %84'ünü korurken ortalama dereceyi yaklaşık 56'ya indirir. lift &gt; 1 koşulu, yalnızca iki ürün de çok popüler olduğu için oluşan tesadüfi bağları çıkarır.</p>
+  <h3>Ağ içinde eşik yükseldikçe dev bileşen (Kişi 2)</h3>
+  <table class="t" id="esikTab"></table>
+
+  <h2>Ağırlık dağılımı</h2>
+  <div class="card" id="wHist"></div>
+  <p>Dağılım ağır kuyrukludur: ürün çiftlerinin çoğu birkaç yüz siparişte birlikte satılırken, çok az sayıda çift on binlerce siparişte birlikte satılır. Log-log ölçekte neredeyse düz bir çizgi oluşması kuvvet yasasını akla getirir, ancak bu istatistiksel olarak test edilmemiştir.</p>
+
+  <h2>Departmanlar: çeşit ve satış</h2>
+  <table class="t" id="deptTab"></table>
+  <p><b>Satış / ürün</b> oranı 1'den büyük departmanlar az çeşitle çok satar. Taze ürünler her sepete giren temel ürünlerdir. Oranı 1'den küçük departmanlarda (ör. atıştırmalık) müşteri çok sayıda çeşit arasından seçim yapar.</p>
+
+  <h2>Veri setinin sınırları</h2>
+  <ul>
+    <li>Veri ABD'deki bir online market platformuna ait ve 2017 tarihli: sonuçlar genel tüketiciyi değil bu platformun müşterilerini temsil eder.</li>
+    <li>Yorum, puan, fiyat ve adet bilgisi yok.</li>
+    <li>Markasız taze ürünler (ör. muz) tek ürün kaydında toplanırken ekmek ve su gibi ürünler çok sayıda markaya bölünür. Bu, ürün düzeyindeki satış sıralamasını etkiler.</li>
+    <li>Bazı ürünlerin departmanı "missing" ya da "other": departman karşılaştırmalarında bunlar dışarıda bırakılır.</li>
+  </ul>
+  <footer class="foot">Ağ verisi oluşturulma tarihi: <span data-m="olusturma">–</span></footer>
+</div></section>
+
+<!-- =============================== EĞİLİMLER =============================== -->
+<section class="page" id="pEgilim"><div class="wrap">
+  <div class="hero"><div class="kicker">Tüketici eğilimleri</div><h1>Eğilimlere nasıl karar veriyoruz?</h1>
+  <p class="lead">Her eğilim bir soruya, ölçülebilir bir göstergeye ve bir karar kuralına bağlı. Bir eğilim, gösterge belirlenen eşiği geçtiğinde var kabul edilir.</p></div>
+
+  <h2>Göstergeler ve karar kuralları</h2>
+  <table class="t">
+    <tr><th>Eğilim</th><th>Sorduğu soru</th><th>Gösterge</th><th>Karar kuralı</th><th>Evre</th></tr>
+    <tr><td>Popülerlik</td><td>En çok ne satılıyor?</td><td>s(i): ürünün sipariş sayısı</td><td>En çok satan %10 → çekirdek ürün</td><td>1</td></tr>
+    <tr><td>Sadakat</td><td>Müşteri ürünü tekrar alıyor mu?</td><td>Yeniden sipariş oranı</td><td>&gt; 0,5 → alışkanlık ürünü</td><td>1</td></tr>
+    <tr><td>Sepet önceliği</td><td>Planlı mı, anlık mı alınıyor?</td><td>Ortalama sepete eklenme sırası</td><td>İlk %25 listedeki ürün, son %25 anlık alım</td><td>1</td></tr>
+    <tr><td>Tamamlayıcılık</td><td>Hangi ürünler birlikte alınıyor?</td><td>lift(i, j)</td><td>lift ≥ 2 ve w ≥ 100 → çapraz satış çifti</td><td>3, 4</td></tr>
+    <tr><td>İkame</td><td>Hangileri birbirinin yerine alınıyor?</td><td>Jaccard benzerliği, doğrudan bağ</td><td>Benzerlik yüksek, doğrudan güçlü bağ yok → ikame adayı</td><td>4</td></tr>
+    <tr><td>Zaman</td><td>Hangi sepet ne zaman alınıyor?</td><td>Topluluğun saat / gün dağılımı</td><td>Genel ortalamadan belirgin sapma → zamana bağlı sepet</td><td>5</td></tr>
+  </table>
+  <h3>Eşikleri nasıl seçiyoruz?</h3>
+  <ol>
+    <li><b>Doğal sınır:</b> lift = 1 tesadüf sınırıdır. Yeniden sipariş oranında 0,5 "yarıdan fazlası tekrar alım" demektir.</li>
+    <li><b>Veri dağılımı:</b> Yüzdelik dilimle seçmek (ör. en çok satan %10): eşiği veri belirler.</li>
+    <li><b>Literatür:</b> Han ve ark. (2026) lift'i 2'nin üstündeki bağları "yüksek lift'li" kabul ediyor.</li>
+  </ol>
+  <p>Her eşik bir alt ve bir üst değerle de denenir (duyarlılık analizi). Böylece sonucun eşik seçimine bağlı olmadığı gösterilir.</p>
+
+  <h2>Tamamlayıcı ve ikame ürünler</h2>
+  <table class="t">
+    <tr><th></th><th>Tamamlayıcı</th><th>İkame</th></tr>
+    <tr><td>Anlamı</td><td>Birlikte kullanılan ürünler, birini alan diğerini de alır</td><td>Birbirinin yerine geçen ürünler, ya biri ya diğeri alınır</td></tr>
+    <tr><td>Örnek</td><td>Makarna ve sos, sosis ve sosisli ekmeği</td><td>İki farklı marka süt</td></tr>
+    <tr><td>Ağda görünümü</td><td>Doğrudan güçlü bağ (lift yüksek)</td><td>Ortak komşuları çok (Jaccard yüksek), doğrudan bağ zayıf</td></tr>
+    <tr><td>İş anlamı</td><td>Birlikte öner, paket yap</td><td>Stokta yoksa diğerini öner</td></tr>
+  </table>
+
+  <h2>Gerçek veriden bulgular</h2>
+  <div class="grid g2">
+    <div class="card"><h3>Popülerlik: en çok satan ürünler</h3><div id="trSales"></div></div>
+    <div class="card"><h3>Sadakat: en yüksek yeniden sipariş oranı</h3><p class="mini">En az 1.000 siparişte geçen ürünler arasında</p><div id="trReorder"></div></div>
+    <div class="card"><h3>Planlı alım: sepete en erken eklenenler</h3><p class="mini">Ortalama sepete eklenme sırası</p><div id="trEarly"></div></div>
+    <div class="card"><h3>Anlık alım: sepete en geç eklenenler</h3><p class="mini">Ortalama sepete eklenme sırası</p><div id="trLate"></div></div>
+    <div class="card"><h3>Hacim: en çok birlikte satılan çiftler</h3><p class="mini">Çok satıldıkları için birlikte görünürler, lift düşüktür.</p><div id="trHacim"></div></div>
+    <div class="card"><h3>Sadakat ve çeşit arayışı: en yüksek lift</h3><p class="mini">w ≥ 200 olan çiftler. Çoğu aynı markanın farklı çeşitleri.</p><div id="trTam"></div></div>
+  </div>
+  <div class="card" style="margin-top:14px"><h3>Departmanlara göre ortalama yeniden sipariş oranı</h3><div id="trDeptReo"></div></div>
+  <div class="callout ok">İki farklı eğilim öne çıkıyor. <b>Hacim bağları</b> yüksek satışı gösterir ve raf ile stok planlamasında kullanılır. <b>Sadakat bağları</b> marka bağlılığını gösterir ve paket ile çeşit kampanyalarında kullanılır. Çapraz satış önerileri için yalnızca w'ye değil lift'e de bakılmalıdır.</div>
+</div></section>
+
+<!-- =============================== EKİP =============================== -->
+<section class="page" id="pEkip"><div class="wrap">
+  <div class="hero"><div class="kicker">Ekip ve evreler</div><h1>Her görev ağı nasıl değiştiriyor?</h1>
+  <p class="lead">3D görünümdeki her evre, bir ekip üyesinin analizinin ağda yarattığı fiziksel değişikliği gösterir. Evreler sırayla birbirinin üzerine kurulur.</p></div>
+  <div class="grid g2" style="margin-top:20px">
+    <div class="card"><span class="tag">Evre 1 · Kişi 1</span><h3>Veri ve ağın kurulması</h3>
+      <p><b>Soru:</b> Siparişlerden nasıl bir ağ çıkıyor?</p>
+      <p><b>Yöntem:</b> 3,2 milyon siparişte birlikte satılma sayımı (seyrek matris), eşik ve lift filtresi.</p>
+      <p><b>Ağdaki değişiklik:</b> Ağ oluşur. Düğümler departman renginde, büyüklükleri satışa göre. Kenar parlaklığı = w.</p>
+      <button class="btn" data-go="1">Evre 1'i 3D'de aç</button></div>
+    <div class="card"><span class="tag">Evre 2 · Kişi 2</span><h3>Omurga ve yollar</h3>
+      <p><b>Soru:</b> Ürünler ne kadar yakın, ağ hangi ağırlıkta parçalanıyor?</p>
+      <p><b>Yöntem:</b> Bileşenler, çap, en kısa yol (BFS, Dijkstra, mesafe = 1/w), kritik eşik analizi.</p>
+      <p><b>Ağdaki değişiklik:</b> Eşik kaydırıldıkça zayıf kenarlar silinir, kopan ürünler söner. Yol bulucu iki ürün arasındaki en güçlü yolu çizer.</p>
+      <button class="btn" data-go="2">Evre 2'yi 3D'de aç</button></div>
+    <div class="card"><span class="tag">Evre 3 · Kişi 3</span><h3>Merkezler ve köprüler</h3>
+      <p><b>Soru:</b> Hangi ürünler satışı sürüklüyor, hangileri köprü?</p>
+      <p><b>Yöntem:</b> PageRank (weight), arasındalık merkeziliği (distance, k = 300 örnek), departman dışı bağ oranı.</p>
+      <p><b>Ağdaki değişiklik:</b> Düğümler merkeziliğe göre büyür ya da küçülür. Departmanlar arası bağlar turuncu yanar.</p>
+      <button class="btn" data-go="3">Evre 3'ü 3D'de aç</button></div>
+    <div class="card"><span class="tag">Evre 4 · Kişi 4</span><h3>Tamamlayıcı ve ikame ürünler</h3>
+      <p><b>Soru:</b> Hangi ürünler birlikte, hangileri birbirinin yerine alınıyor?</p>
+      <p><b>Yöntem:</b> lift ile tamamlayıcılar, komşuluk Jaccard benzerliği ile ikame adayları, aynı reyon doğrulaması.</p>
+      <p><b>Ağdaki değişiklik:</b> Ağ söner. Tamamlayıcılar yeşil, ikameler pembe kesikli çizgiyle belirir. İkame çizgileri ağda olmayan, benzerlikten türetilen yeni bağlardır.</p>
+      <button class="btn" data-go="4">Evre 4'ü 3D'de aç</button></div>
+    <div class="card"><span class="tag">Evre 5 · Kişi 5</span><h3>Sepet aileleri</h3>
+      <p><b>Soru:</b> Müşteriler kataloğu mu takip ediyor, kendi sepet ailelerini mi oluşturuyor?</p>
+      <p><b>Yöntem:</b> Ağırlıklı Louvain (seed = 42), modülerlik, kümelenme katsayısı, saat ve gün profilleri.</p>
+      <p><b>Ağdaki değişiklik:</b> Ürünler topluluklarına göre kümelere taşınır ve topluluk rengine boyanır. Bir topluluk seçilince saat profili görünür.</p>
+      <button class="btn" data-go="5">Evre 5'i 3D'de aç</button></div>
+    <div class="card"><span class="tag">Ortak</span><h3>Rapor ilkesi</h3>
+      <p>Her bölüm kendi sorusuyla açılır ve sayıya dayanan bir <b>Cevap</b> paragrafıyla biter: bulgu → anlamı → öneri.</p>
+      <p class="mini">Evre 3–5'teki değerler, ekip üyelerinin notebook'larındaki yöntem ve parametrelerle (aynı seed değerleri) site verisi dışa aktarılırken hesaplanmıştır.</p></div>
+  </div>
+</div></section>
+
+<!-- =============================== GİRİŞİM =============================== -->
+<section class="page" id="pGirisim"><div class="wrap">
+  <div class="hero"><div class="kicker">Projeden girişime</div><h1>SepetAğı: sipariş verisinden çapraz satış zekâsı</h1>
+  <p class="lead">Küçük ve orta ölçekli online market ve e-ticaret işletmelerine, sipariş verilerinden ürün ağı kurup çapraz satış, paket ve kampanya önerileri üreten bir yazılım hizmeti (SaaS). Bu proje, ürünün ilk prototipidir.</p></div>
+  <h2>Problem ve pazar</h2>
+  <div class="grid g3">
+    <div class="card kpi"><b>4,57 trilyon TL</b><span>Türkiye e-ticaret hacmi, 2025 (%52,2 artış)</span></div>
+    <div class="card kpi"><b>634.611</b><span>e-ticaret yapan işletme, büyük kısmı KOBİ</span></div>
+    <div class="card kpi"><b>388 milyar TL</b><span>hızlı ticaret (market teslimatı) hacmi, 2025</span></div>
+  </div>
+  <p class="mini">Kaynak: T.C. Ticaret Bakanlığı, Türkiye'de E-Ticaretin Görünümü Raporu 2025.</p>
+  <p>Büyük platformların kendi öneri sistemleri var, ancak KOBİ'lerin çoğunun veri bilimi ekibi yok. Sipariş verileri duruyor ama kullanılmıyor.</p>
+  <h2>Ürün: her analiz bir modül</h2>
+  <table class="t">
+    <tr><th>Modül</th><th>Müşteriye faydası</th><th>Projedeki karşılığı</th></tr>
+    <tr><td>Birlikte Al önerileri</td><td>Ürün sayfası ve sepette "bununla birlikte alınanlar"</td><td>Evre 3, 4 (lift)</td></tr>
+    <tr><td>Paket ve kampanya tasarımı</td><td>Yüksek lift'li çiftler için paket indirimi</td><td>Evre 3</td></tr>
+    <tr><td>Stok yokken ikame önerisi</td><td>Ürün bitince kaybolan satışı ikame ürüne yönlendirme</td><td>Evre 4</td></tr>
+    <tr><td>Kategori ve raf düzeni</td><td>Birbirine yakın departmanları yan yana koyma</td><td>Evre 2</td></tr>
+    <tr><td>Zamanlı kampanya</td><td>Her sepet ailesine doğru gün ve saatte bildirim</td><td>Evre 5</td></tr>
+  </table>
+  <h2>İş modeli ve farklılaşma</h2>
+  <div class="grid g3">
+    <div class="card"><h3>Gelir</h3><p>Sipariş hacmine göre katmanlı aylık abonelik. Hazır e-ticaret altyapılarına eklenti olarak satış.</p></div>
+    <div class="card"><h3>Farklılaşma</h3><p>Klasik birliktelik kuralı araçları yalnız ürün çiftlerine bakar. Ağ yaklaşımı ikameleri, toplulukları ve köprü ürünleri de bulur.</p></div>
+    <div class="card"><h3>Gizlilik</h3><p>Ürün–ürün ağı için müşteri kimliği gerekmez: sipariş numarası ve ürün listesi yeterli. Bu, KVKK uyumunu kolaylaştırır.</p></div>
+  </div>
+  <h2>Yol haritası</h2>
+  <ol>
+    <li><b>Prototip (bu proje):</b> Instacart üzerinde analizler ve bu etkileşimli pano.</li>
+    <li><b>Pilot:</b> 1–2 yerel market ya da online mağazanın anonimleştirilmiş sipariş verisiyle deneme.</li>
+    <li><b>Ölçüm:</b> A/B testiyle ortalama sepet tutarındaki artışın ölçülmesi.</li>
+    <li><b>Ürünleştirme:</b> E-ticaret altyapılarıyla entegrasyon, TÜBİTAK BiGG gibi destek programlarına başvuru.</li>
+  </ol>
+  <div class="callout"><b>Riskler:</b> İşletmelerden veri alma güçlüğü, büyük platformların ücretsiz önerileri, sepet başına az ürün olan sektörlerde ağın seyrek kalması. Market ve kozmetik gibi sepetlerin büyük olduğu sektörlerle başlamak bu riski azaltır.</div>
+</div></section>
+
+<!-- =============================== REFERANSLAR =============================== -->
+<section class="page" id="pRef"><div class="wrap">
+  <div class="hero"><div class="kicker">Referanslar</div><h1>Literatür ve karşılaştırma</h1></div>
+  <h2>Aynı veriyi ve yaklaşımı kullanan çalışmalarla karşılaştırma</h2>
+  <table class="t">
+    <tr><th>Çalışma</th><th>Ne yaptılar</th><th>Bulgu</th><th>Bizim farkımız</th></tr>
+    <tr><td>Han ve ark. (2026)</td><td>Instacart, 3.182.490 sepet. Düğüm = 134 reyon, w = birlikte sepet sayısı, lift. Apriori ile ağ tabanlı filtreleri karşılaştırdılar.</td><td>Reyon düzeyinde ağ neredeyse tam bağlı (8.910 kenar, yoğunluk 0,999). Ağ tabanlı filtre, seyrek ama güçlü bağların tamamını buldu, Apriori %22'sini.</td><td>Ürün düzeyinde çalışıyoruz: daha ayrıntılı ve seyrek bir ağ. w ve lift'i birlikte kullanıyoruz.</td></tr>
+    <tr><td>Priya (2018)</td><td>Instacart'ın kısmi verisi (297.453 sipariş, 43.179 ürün), 9.215.696 kenar. Neo4j ile Louvain ve topluluk tabanlı öneri.</td><td>Kenarların ~%97'sinin ağırlığı 10'un altında. Filtresiz ağda neredeyse tüm ürünleri içeren dev bir topluluk çıktı.</td><td>Tüm prior veri, lift filtresi, modülerlik raporu, departmanlarla sayısal karşılaştırma ve zaman profili.</td></tr>
+    <tr><td>Raeder ve Chawla (2011)</td><td>Sipariş verisini ürün ağı olarak modelleyip topluluk tespitiyle analiz ettiler.</td><td>Ağ yaklaşımı birliktelik kurallarını tamamlıyor, daha kapsamlı ürün grupları buluyor.</td><td>Aynı fikri açık veride, merkezilik ve iş önerileriyle genişletiyoruz.</td></tr>
+    <tr><td>Tian ve ark. (2021)</td><td>Satış verisinden ağ yöntemleri ve null modellerle tamamlayıcı ve ikame ürünleri ayırdılar.</td><td>İkame ürünler ortak güçlü tamamlayıcıları paylaşıyor.</td><td>Aynı fikri basitleştirilmiş bir kuralla (yüksek benzerlik, doğrudan bağ yok) uyguluyoruz.</td></tr>
+  </table>
+  <h2>Kaynakça</h2>
+  <ol class="refs">
+    <li>Instacart. <i>The Instacart Online Grocery Shopping Dataset 2017.</i> <a href="https://www.kaggle.com/datasets/psparks/instacart-market-basket-analysis" target="_blank" rel="noopener">Kaggle</a></li>
+    <li>Han, X., Zhang, Z., Zhao, X., Lei, J., Zheng, M., &amp; Wang, Y. (2026). Support Thresholds, Not Algorithms, Limit Rare-Association Recovery in Co-Purchase Networks. <a href="https://arxiv.org/abs/2609.20171" target="_blank" rel="noopener">arXiv:2609.20171</a> (hakem sürecinden geçmemiş ön baskı).</li>
+    <li>Priya, R. (2018). <i>Retail Data Analytics Using Graph Database</i> (Yüksek lisans tezi). University of Kentucky. <a href="https://core.ac.uk/download/232585042.pdf" target="_blank" rel="noopener">PDF</a></li>
+    <li>Raeder, T., &amp; Chawla, N. V. (2011). Market basket analysis with networks. <i>Social Network Analysis and Mining</i>, 1(2), 97–113. <a href="https://doi.org/10.1007/s13278-010-0003-7" target="_blank" rel="noopener">doi:10.1007/s13278-010-0003-7</a></li>
+    <li>Tian, Y., Lautz, S., Wallis, A. O. G., &amp; Lambiotte, R. (2021). Extracting complements and substitutes from sales data: a network perspective. <i>EPJ Data Science</i>, 10, 45. <a href="https://doi.org/10.1140/epjds/s13688-021-00297-4" target="_blank" rel="noopener">doi:10.1140/epjds/s13688-021-00297-4</a></li>
+    <li>Blondel, V. D., Guillaume, J.-L., Lambiotte, R., &amp; Lefebvre, E. (2008). Fast unfolding of communities in large networks. <i>Journal of Statistical Mechanics</i>, P10008.</li>
+    <li>Agrawal, R., &amp; Srikant, R. (1994). Fast algorithms for mining association rules. <i>Proceedings of VLDB</i>.</li>
+    <li>T.C. Ticaret Bakanlığı (2026). <i>Türkiye'de E-Ticaretin Görünümü Raporu 2025.</i> <a href="https://ticaret.gov.tr" target="_blank" rel="noopener">ticaret.gov.tr</a></li>
+    <li>Hagberg, A., Schult, D., &amp; Swart, P. (2008). Exploring network structure, dynamics, and function using NetworkX. <i>Proceedings of SciPy 2008</i>.</li>
+  </ol>
+  <footer class="foot">Bu site bir ders projesidir. Görselleştirme, dış kütüphane kullanmadan WebGL2 ile yazılmıştır.</footer>
+</div></section>
+
+<script src="js/viewer.js"></script>
+<script src="js/app.js"></script>
+<script>
+  document.addEventListener('click', e => { const a = e.target.closest('[data-tabjump]'); if (a) { e.preventDefault(); const b = document.querySelector(`nav.tabs button[data-tab="${a.getAttribute('href').slice(1)}"]`); if (b) b.click(); } });
+</script>
+</body>
+</html>
